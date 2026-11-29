@@ -84,11 +84,10 @@ if ($Restore) {
 }
 
 if (-not $NoLaunch) {
-    $launcher = Join-Path $GesherDir 'gesher-launch.exe'
-    if (Test-Path -LiteralPath $launcher -PathType Leaf) {
-        Start-Process -FilePath $launcher -ArgumentList 'control-panel'
-        Write-Host 'Gesher Control Center launched.'
-    } else {
-        Write-Warning 'gesher-launch.exe not found. Open the Gesher Control Center manually.'
+    $diagnosticLauncher = Join-Path $bundleDir 'open-preview.ps1'
+    if (-not (Test-Path -LiteralPath $diagnosticLauncher -PathType Leaf)) {
+        throw 'Open-Preview script is missing from the extracted ZIP. The files were copied, but the panel was not launched.'
     }
+    Write-Host 'Launching the preview with visible diagnostics (not the hidden native launcher)...' -ForegroundColor Cyan
+    & $diagnosticLauncher -GesherDir $GesherDir
 }
