@@ -472,7 +472,7 @@
                                             <Grid>
                                                 <Image FlowDirection="LeftToRight" Source="{Binding IconImage}" Width="52" Height="52"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <Image FlowDirection="LeftToRight".Style>
+                                                    <Image.Style>
                                                         <Style TargetType="Image">
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding Package}"
