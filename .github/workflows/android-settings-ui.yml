@@ -250,7 +250,19 @@ jobs:
           if ($null -eq $updated.messages.cp_btn_manage_accounts) {
             throw 'Installer failed to supplement cp_btn_manage_accounts'
           }
+          foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
+                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')) {
+            if (-not (Test-Path -LiteralPath "$dir/$file")) {
+              throw "Preview did not install $file"
+            }
+          }
           & "preview/install-preview.ps1" -GesherDir $dir -Restore -NoLaunch
+          foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
+                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')) {
+            if (Test-Path -LiteralPath "$dir/$file") {
+              throw "Restore did not remove preview-only file $file"
+            }
+          }
           if ((Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash -ne $expectedOriginal) {
             throw 'Restoration failed to preserve original locale catalog'
           }
