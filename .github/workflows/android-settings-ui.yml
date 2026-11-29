@@ -106,9 +106,31 @@ jobs:
           foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
+          Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
           foreach ($file in @('install-preview.ps1','open-preview.ps1','Install-Preview.cmd','Open-Preview.cmd','Restore-Original.cmd','README.txt')) {
             Copy-Item -LiteralPath "tools/ui-preview/$file" -Destination "$target/$file" -ErrorAction Stop
           }
+          # Catch mismatched message keys before allowing anyone to install the preview.
+          $catalog = Get-Content -LiteralPath 'tools/package/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+          foreach ($name in @('dashboard','confirm','message')) {
+            $content = Get-Content -LiteralPath "tools/package/gesher-panel-$name.xaml" -Raw -Encoding UTF8
+            foreach ($match in [regex]::Matches($content, '\{DynamicResource Text_([A-Za-z0-9_]+)\}')) {
+              $null = $keys.Add($match.Groups[1].Value)
+            }
+          }
+          $panelScript = Get-Content -LiteralPath 'tools/package/gesher-control-panel.ps1' -Raw -Encoding UTF8
+          foreach ($match in [regex]::Matches($panelScript, "Get-GesherText\s+['\x22]([A-Za-z0-9_]+)")) {
+            $null = $keys.Add($match.Groups[1].Value)
+          }
+          foreach ($key in $keys) {
+            $entry = $catalog.messages.PSObject.Properties[$key]
+            if ($null -eq $entry -or [string]::IsNullOrEmpty($entry.Value.en) -or
+                [string]::IsNullOrEmpty($entry.Value.he)) {
+              throw "Missing localization in preview bundle: $key"
+            }
+          }
+          Write-Host "PASS: All $($keys.Count) referenced UI text keys have English and Hebrew translations."
           foreach ($file in @('install-preview.ps1', 'open-preview.ps1')) {
             $tokens = $null; $errors = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile(
