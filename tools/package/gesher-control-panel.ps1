@@ -2602,7 +2602,7 @@ function Invoke-PanelAppInfoSafely([string]$pkg) {
     if ($script:IsBusy -or $script:ShowingAppInfo) { return }
     $script:ShowingAppInfo = $true
     try {
-        Show-AndroidAppInfoWindow $pkg
+        Show-AndroidAppInfoWindow $pkg -Inline
     } catch {
         $failure = $_
         Write-PanelLog "Android App Info failed for '$pkg': $($failure | Out-String)"
@@ -2841,6 +2841,9 @@ $window.Add_Closed({
 
 # Android launcher and Settings screens are initialized after all legacy events.
 $script:AndroidPage = 'home'
+$script:AndroidPageBeforeRecents = 'home'
+$script:InlineAppInfoState = $null
+$script:AndroidRecentRefreshAt = [DateTime]::MinValue
 $homePage = $window.FindName('AndroidHomePage')
 $settingsPage = $window.FindName('AndroidSettingsPage')
 $homeApps = $window.FindName('AndroidHomeApps')
@@ -2952,6 +2955,41 @@ function Update-AndroidHostIndicators([switch]$Force) {
     $bluetoothStatus.Text = Get-GesherText $(if ($snap.BluetoothRadio) { 'android_bluetooth_available' } else { 'android_bluetooth_no_radio' })
 }
 
+
+# Recent apps are *real visible Gesher windows*, not a simulated task list.
+# Validate the installation-specific executable on every activate/close request.
+function Update-AndroidRecentApps {
+    try {
+        $expected = Join-Path $here 'dalvikvm.exe'
+        $items = @([Gesher.PanelAndroidTasks]::ListWindows($expected))
+        $window.FindName('AndroidRecentWindows').ItemsSource = $items
+        $window.FindName('AndroidRecentEmpty').Visibility =
+            if ($items.Count) { 'Collapsed' } else { 'Visible' }
+    } catch {
+        Write-PanelLog "Android recent windows: $($_.Exception.Message)"
+        $window.FindName('AndroidRecentWindows').ItemsSource = @()
+        $window.FindName('AndroidRecentEmpty').Visibility = 'Visible'
+    }
+    $script:AndroidRecentRefreshAt = [DateTime]::UtcNow.AddSeconds(3)
+}
+
+$window.FindName('AndroidRecentWindows').AddHandler(
+    [System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
+        param($sender, $event)
+        $btn = $event.OriginalSource -as [System.Windows.Controls.Button]
+        if (-not $btn -or -not $btn.Tag) { return }
+        $expected = Join-Path $here 'dalvikvm.exe'
+        try {
+            if ($btn.Name -eq 'AndroidRecentClose') {
+                [void][Gesher.PanelAndroidTasks]::CloseWindow($btn.Tag,$expected)
+                Update-AndroidRecentApps
+                $event.Handled = $true
+            } elseif ($btn.Name -eq 'AndroidRecentActivate') {
+                [void][Gesher.PanelAndroidTasks]::ActivateWindow($btn.Tag,$expected)
+                $event.Handled = $true
+            }
+        } catch { Write-PanelLog "Android recent window action: $($_.Exception.Message)" }
+    })
 function Update-AndroidClock {
     $now = [DateTime]::Now
     ($window.FindName('AndroidHomeClock')).Text = $now.ToString('HH:mm')
@@ -2995,12 +3033,22 @@ function Set-AndroidCategory([string] $page) {
 }
 
 function Show-AndroidScreen([string] $page) {
-    if ($page -notin @('home','settings','device','apps','allapps','battery','bluetooth','google','store','camera','updates','about')) {
+    if ($page -notin @('home','settings','device','apps','allapps','battery','bluetooth','google','store','camera','updates','about','recents')) {
         throw "Invalid Android Settings destination: $page"
     }
+    if ($script:InlineAppInfoState) {
+        $script:InlineAppInfoState.Destination = $page
+        $script:InlineAppInfoState.Frame.Continue = $false
+        return
+    }
+    if ($page -eq 'recents' -and $script:AndroidPage -ne 'recents') {
+        $script:AndroidPageBeforeRecents = $script:AndroidPage
+    }
     $script:AndroidPage = $page
+    $window.FindName('AndroidRecentAppsPage').Visibility = if ($page -eq 'recents') { 'Visible' } else { 'Collapsed' }
     $homePage.Visibility = if ($page -eq 'home') { 'Visible' } else { 'Collapsed' }
-    $settingsPage.Visibility = if ($page -eq 'home') { 'Collapsed' } else { 'Visible' }
+    $settingsPage.Visibility = if ($page -in @('home','recents')) { 'Collapsed' } else { 'Visible' }
+    if ($page -eq 'recents') { Update-AndroidRecentApps; return }
     $categoryList.Visibility = if ($page -eq 'settings') { 'Visible' } else { 'Collapsed' }
     $detailHost.Visibility = if ($page -notin @('home','settings')) { 'Visible' } else { 'Collapsed' }
     $appsOverview.Visibility = if ($page -eq 'apps') { 'Visible' } else { 'Collapsed' }
@@ -3033,6 +3081,15 @@ function Show-AndroidScreen([string] $page) {
 }
 
 function Go-AndroidBack {
+    if ($script:InlineAppInfoState) {
+        $script:InlineAppInfoState.Destination = 'allapps'
+        $script:InlineAppInfoState.Frame.Continue = $false
+        return
+    }
+    if ($script:AndroidPage -eq 'recents') {
+        Show-AndroidScreen $script:AndroidPageBeforeRecents
+        return
+    }
     if ($script:AndroidPage -eq 'home') { return }
     if ($script:AndroidPage -eq 'settings') { Show-AndroidScreen 'home' }
     elseif ($script:AndroidPage -eq 'allapps') { Show-AndroidScreen 'apps' }
@@ -3068,6 +3125,12 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         }
     })
 ($window.FindName('AndroidGestureHome')).Add_Click({ Show-AndroidScreen 'home' })
+($window.FindName('AndroidNavBack')).Add_Click({ Go-AndroidBack })
+($window.FindName('AndroidNavRecents')).Add_Click({
+    if ($script:AndroidPage -eq 'recents') {
+        Show-AndroidScreen $script:AndroidPageBeforeRecents
+    } else { Show-AndroidScreen 'recents' }
+})
 ($window.FindName('AndroidSettingsBack')).Add_Click({ Go-AndroidBack })
 ($window.FindName('AndroidAppsSeeAll')).Add_Click({ Show-AndroidScreen 'allapps' })
 ($window.FindName('AndroidAppsInstall')).Add_Click({
@@ -3110,7 +3173,8 @@ $batteryPercentSwitch.Add_Unchecked({
 
 $window.Add_PreviewKeyDown({
     param($sender,$e)
-    if ($e.Key -ne [System.Windows.Input.Key]::Escape -or $script:AndroidPage -eq 'home') { return }
+    if ($e.Key -ne [System.Windows.Input.Key]::Escape -or
+        ($script:AndroidPage -eq 'home' -and -not $script:InlineAppInfoState)) { return }
     if ([System.Windows.Input.Keyboard]::FocusedElement -is [System.Windows.Controls.TextBox]) { return }
     Go-AndroidBack
     $e.Handled = $true
@@ -3120,6 +3184,9 @@ Update-AndroidClock
 Show-AndroidScreen 'home'
 $script:LiveTimer.Add_Tick({
     if ($script:AndroidPage -eq 'home') { Update-AndroidClock }
+    if ($script:AndroidPage -eq 'recents' -and [DateTime]::UtcNow -ge $script:AndroidRecentRefreshAt) {
+        Update-AndroidRecentApps
+    }
 })
 
 # Initial load
