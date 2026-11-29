@@ -1813,7 +1813,7 @@ function Set-PanelInstallationBusy([bool] $busy) {
     else { Set-Busy $false }
 }
 
-function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
+function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg, [bool] $Inline = $false) {
     if (-not (Test-PanelPackageName $pkg)) { return }
     $button = $dialog.FindName('BtnRevokeAdmin')
     $status = $dialog.FindName('AdminStatus')
@@ -1869,8 +1869,8 @@ function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
         try { $state.Worker = & $startWorker @($pkg) 'device-admin'; $timer.Start() }
         catch { & $panelLog "device admin: $($_.Exception.Message)" }
     }.GetNewClosure()
-    $dialog.Add_Loaded($adminLoad)
-    $dialog.Content.Add_Loaded($adminLoad)
+    if ($Inline) { $dialog.Content.Add_Loaded($adminLoad) }
+    else { $dialog.Add_Loaded($adminLoad) }
     $adminCleanup = {
         if ($state.Closed) { return }
         $state.Closed = $true
@@ -1879,8 +1879,8 @@ function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
     }.GetNewClosure()
     # Window-based confirmation probes still close by Closed; inline hosting ends
     # by Unloaded. Both share one idempotent cleanup.
-    $dialog.Content.Add_Unloaded($adminCleanup)
-    $dialog.Add_Closed($adminCleanup)
+    if ($Inline) { $dialog.Content.Add_Unloaded($adminCleanup) }
+    else { $dialog.Add_Closed($adminCleanup) }
 }
 
 function Show-ModernConfirmDialog {
@@ -1927,8 +1927,10 @@ function Show-ModernConfirmDialog {
     $dialog.Owner = $window
     if ($window.Icon) { $dialog.Icon = $window.Icon }
 
+    $inlineVisit = [bool]($CloseOnly -and $SpecialAccessPackage -and
+        (Get-Command Show-PanelInlineAppInfo -ErrorAction SilentlyContinue))
     if ($SpecialAccessPackage) {
-        Initialize-PanelDeviceAdminControls $dialog $SpecialAccessPackage
+        Initialize-PanelDeviceAdminControls $dialog $SpecialAccessPackage $inlineVisit
         # The switches load and change in background runspaces; a timer of the dialog takes
         # their answers on the UI thread. A switch is disabled while its change is pending.
         $accessState = @{ Query = $null; Pending = @{}; Closed = $false; Started = $false }
@@ -2029,15 +2031,33 @@ function Show-ModernConfirmDialog {
             foreach ($mutation in $mutations) { $script:OrphanSpecialAccessWorkers.Add($mutation) }
             $accessState.Pending.Clear()
         }
-        $dialog.Content.Add_Unloaded($accessCleanup)
-        $dialog.Add_Closed($accessCleanup)
+        if ($inlineVisit) { $dialog.Content.Add_Unloaded($accessCleanup) }
+        else { $dialog.Add_Closed($accessCleanup) }
         # Nothing runs before the dialog is shown: an error before ShowDialog leaves no
         # timer or background query behind.
         # Window-based legacy probes must be initialized before a direct Close.
         # The inline page has no shown dialog window; its content Loaded starts the
         # identical query instead. Literal handlers retain the active renderer scope.
-        if ($CloseOnly -and (Get-Command Show-PanelInlineAppInfo -ErrorAction SilentlyContinue)) {
+        if ($inlineVisit) {
             $dialog.Content.Add_Loaded({
+            if ($accessState.Closed -or $accessState.Started) { return }
+            $accessState.Started = $true
+            if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
+                $script:SettingsVisitVisible = $true
+                Send-PanelSettingsShown $script:ShowingTokens.ToArray()
+            }
+            try { $accessState.Query = Start-PanelSpecialAccess @($SpecialAccessPackage) }
+            catch {
+                Write-PanelLog "special access: $($_.Exception.Message)"
+                $switchStatus.Visibility = 'Collapsed'
+                $switchError.Text = Get-GesherText 'cp_access_unavailable'
+                $switchError.Visibility = 'Visible'
+                return
+            }
+            $accessTimer.Start()
+            })
+        } else {
+            $dialog.Add_Loaded({
             if ($accessState.Closed -or $accessState.Started) { return }
             $accessState.Started = $true
             if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
@@ -2098,26 +2118,6 @@ function Show-ModernConfirmDialog {
     if ($CloseOnly -and $inlinePackage -and (Get-Command Show-PanelInlineAppInfo -ErrorAction SilentlyContinue)) {
         Show-PanelInlineAppInfo $dialog
         return $false
-    }
-    # Legacy modal fallback: schedule the background permissions query before
-    # showing the window. A direct Windows Close can precede Content.Loaded,
-    # which otherwise loses the Settings request entirely.
-    if ($inlinePackage) {
-        if (-not $accessState.Started) {
-            $accessState.Started = $true
-            if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
-                $script:SettingsVisitVisible = $true
-                Send-PanelSettingsShown $script:ShowingTokens.ToArray()
-            }
-            try { $accessState.Query = Start-PanelSpecialAccess @($SpecialAccessPackage) }
-            catch {
-                Write-PanelLog "special access modal: $($_.Exception.Message)"
-                $switchStatus.Visibility = 'Collapsed'
-                $switchError.Text = Get-GesherText 'cp_access_unavailable'
-                $switchError.Visibility = 'Visible'
-            }
-            if ($accessState.Query) { $accessTimer.Start() }
-        }
     }
     $confirmed = $dialog.ShowDialog() -eq $true
     return (-not $CloseOnly -and $confirmed)
