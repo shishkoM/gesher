@@ -618,6 +618,10 @@ $window = New-PanelView 'dashboard' @{ PanelFlowDirection = [System.Windows.Flow
 $window.MaxHeight = [System.Windows.SystemParameters]::WorkArea.Height
 $window.MinHeight = [Math]::Min($window.MinHeight, $window.MaxHeight)
 $window.Height = [Math]::Min($window.Height, $window.MaxHeight)
+# Launch as a portrait-shaped Android phone. Do not scale a 920px dashboard.
+$window.Width = [Math]::Min($window.Width, [Math]::Min(412, [System.Windows.SystemParameters]::WorkArea.Width))
+$window.MinWidth = [Math]::Min($window.MinWidth, $window.Width)
+$window.MinHeight = [Math]::Min($window.MinHeight, $window.Height)
 
 function Get-PanelWindowIcon([string] $path) {
     $stream = [IO.File]::OpenRead($path)
@@ -2926,6 +2930,7 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         }
     })
 ($window.FindName('AndroidHomeSettingsButton')).Add_Click({ Show-AndroidScreen 'settings' })
+($window.FindName('AndroidGestureHome')).Add_Click({ Show-AndroidScreen 'home' })
 ($window.FindName('AndroidHomeAppsButton')).Add_Click({ Show-AndroidScreen 'apps' })
 ($window.FindName('AndroidSettingsBack')).Add_Click({
     if ($script:AndroidPage -eq 'settings') { Show-AndroidScreen 'home' }
