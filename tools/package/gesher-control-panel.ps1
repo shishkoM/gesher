@@ -2077,7 +2077,7 @@ function Show-ModernConfirmDialog {
     # Modal contract probes execute this action block independently of the renderer's
     # parameter declarations. An absent package means it is an ordinary modal.
     $inlinePackage = Get-Variable -Name SpecialAccessPackage -ValueOnly -ErrorAction SilentlyContinue
-    if ($CloseOnly -and $inlinePackage) {
+    if ($CloseOnly -and $inlinePackage -and (Get-Command Show-PanelInlineAppInfo -ErrorAction SilentlyContinue)) {
         Show-PanelInlineAppInfo $dialog
         return $false
     }
