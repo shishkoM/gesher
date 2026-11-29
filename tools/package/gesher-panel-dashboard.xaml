@@ -620,6 +620,46 @@
                                        FlowDirection="LeftToRight" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Grid>
                     </Button>
+                    <Button Name="SettingsNavBattery" Style="{StaticResource AndroidDestination}" Tag="battery">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="60"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="28"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#D9EBDF"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="&#x26A1;" FontSize="22" Foreground="#267043" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI Symbol, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
+                                <TextBlock Text="{DynamicResource Text_android_battery}" FontSize="16" FontWeight="SemiBold" Foreground="#191C20"/>
+                                <TextBlock Text="{DynamicResource Text_android_battery_summary}" FontSize="12" TextWrapping="Wrap" Foreground="#646974" Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="27" Foreground="#74777F" FlowDirection="LeftToRight"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Grid>
+                    </Button>
+                    <Button Name="SettingsNavBluetooth" Style="{StaticResource AndroidDestination}" Tag="bluetooth">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="60"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="28"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#DCE7FF"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="&#x1F4F6;" FontSize="22" Foreground="#3F5DA0" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI Symbol, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
+                                <TextBlock Text="{DynamicResource Text_android_bluetooth}" FontSize="16" FontWeight="SemiBold" Foreground="#191C20"/>
+                                <TextBlock Text="{DynamicResource Text_android_bluetooth_summary}" FontSize="12" TextWrapping="Wrap" Foreground="#646974" Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="27" Foreground="#74777F" FlowDirection="LeftToRight"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Grid>
+                    </Button>
                     <Button Name="SettingsNavGoogle" Style="{StaticResource AndroidDestination}" Tag="google">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -749,6 +789,54 @@
                 </StackPanel>
             </ScrollViewer>
             <Grid Name="AndroidSettingsDetail" Grid.Row="1" Visibility="Collapsed">
+                <ScrollViewer Name="AndroidBatteryPage" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,20,24,20">
+                        <Border Background="#E4EBF7" CornerRadius="28" Padding="22,26" Margin="0,0,0,18">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Name="AndroidBatteryDetailPercent" FontSize="48" FontWeight="Light"
+                                           Text="—" Foreground="#26344A" HorizontalAlignment="Center"/>
+                                <TextBlock Name="AndroidBatteryDetailStatus" Text="{DynamicResource Text_android_battery_unknown}"
+                                           FontSize="14" Foreground="#536176" HorizontalAlignment="Center"
+                                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="{DynamicResource Text_android_battery_settings}" Foreground="#405F93"
+                                   FontSize="13" FontWeight="SemiBold" Margin="12,8,0,12"/>
+                        <Border Background="#EEF1F8" CornerRadius="25" Padding="17,12">
+                            <CheckBox Name="AndroidShowBatteryPercentage" MinHeight="52"
+                                      Content="{DynamicResource Text_android_battery_percentage}"
+                                      ToolTip="{DynamicResource Text_android_battery_percentage_desc}"/>
+                        </Border>
+                        <TextBlock Text="{DynamicResource Text_android_battery_host_note}" Margin="12,20,12,0"
+                                   TextWrapping="Wrap" Foreground="#5B6779" FontSize="12"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer Name="AndroidBluetoothPage" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,16,20,22">
+                        <Border Background="#E5ECFC" CornerRadius="27" Padding="22" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="&#x1F4F6;" FontSize="34" Foreground="#3E5C91"
+                                           HorizontalAlignment="Left" FontFamily="Segoe UI Symbol"/>
+                                <TextBlock Text="{DynamicResource Text_android_bluetooth}" FontSize="21"
+                                           Foreground="#26344A" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                                <TextBlock Name="AndroidBluetoothStatus" Text="{DynamicResource Text_android_bluetooth_host}"
+                                           FontSize="13" Foreground="#586679" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#EEF1F8" CornerRadius="25" Padding="5">
+                            <StackPanel>
+                                <Button Name="AndroidBluetoothOpenWindows" Style="{StaticResource AndroidActionRow}"
+                                        Content="{DynamicResource Text_android_bluetooth_pair}"/>
+                                <Button Name="AndroidBluetoothRefresh" Style="{StaticResource AndroidActionRow}"
+                                        Content="{DynamicResource Text_android_bluetooth_refresh}"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="{DynamicResource Text_android_bluetooth_note}" FontSize="12"
+                                   Foreground="#586679" Margin="12,20,12,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
                 <!-- Android Settings > Apps, with install and app management kept inside Settings. -->
                 <ScrollViewer Name="AndroidAppsOverview" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
