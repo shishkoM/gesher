@@ -1194,16 +1194,91 @@
     </ScrollViewer>
             </Grid>
         </Grid>
-        <!-- The Android gesture/navigation handle always returns to the launcher. -->
-        <Border Grid.Row="1" Background="#F8F8FF">
-            <Button Name="AndroidGestureHome" Height="30" MinHeight="30" Width="116" Padding="0"
-                    Background="Transparent" BorderThickness="0" HorizontalAlignment="Center"
-                    FocusVisualStyle="{x:Null}" Cursor="Hand"
-                    AutomationProperties.Name="{DynamicResource Text_android_home}"
-                    ToolTip="{DynamicResource Text_android_home}">
-                <Border Width="104" Height="5" CornerRadius="3" Background="#4D5061"
-                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Button>
+        <!-- Preserve the previously designed App Info content inside Settings. -->
+        <ContentControl Name="AndroidInlineAppInfo" Grid.Row="1" Visibility="Collapsed"
+                        Background="#F8F8FF" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"/>
+        <Grid Name="AndroidRecentAppsPage" Grid.Row="1" Visibility="Collapsed"
+              Background="#F8F8FF" Margin="18,16,18,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="{DynamicResource Text_android_recents}"
+                       FontSize="27" FontWeight="SemiBold" Foreground="#26344D" Margin="8,4,0,16"/>
+            <Grid Grid.Row="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl Name="AndroidRecentWindows">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="25" Background="#E6EBF5"
+                                        Padding="7" Margin="0,0,0,14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="43"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Name="AndroidRecentActivate" Grid.Column="0"
+                                                Tag="{Binding}" Background="Transparent"
+                                                BorderThickness="0" HorizontalContentAlignment="Left"
+                                                MinHeight="104" Padding="15,13">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                                                           Foreground="#26344D" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{DynamicResource Text_android_recent_window}" FontSize="12"
+                                                           Foreground="#68758C" Margin="0,5,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Name="AndroidRecentClose" Grid.Column="1"
+                                                Tag="{Binding}" Width="34" Height="34" MinHeight="34"
+                                                Background="#F8F8FF" BorderThickness="0" Padding="8"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                ToolTip="{DynamicResource Text_android_close_window}">
+                                            <Path Data="M3,3 L13,13 M13,3 L3,13" Stroke="#3B526F"
+                                                  StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                                  Width="16" Height="16" Stretch="Uniform"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock Name="AndroidRecentEmpty" Text="{DynamicResource Text_android_recent_empty}"
+                           TextWrapping="Wrap" Foreground="#68758C" FontSize="14"
+                           TextAlignment="Center" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Margin="26" Visibility="Collapsed"/>
+            </Grid>
+        </Grid>
+        <Border Grid.Row="2" Background="#F8F8FF" BorderBrush="#E0E5F0" BorderThickness="0,1,0,0">
+            <Grid FlowDirection="LeftToRight" Margin="44,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button Name="AndroidNavBack" Grid.Column="0" Background="Transparent"
+                        BorderThickness="0" Padding="6" MinHeight="46"
+                        ToolTip="{DynamicResource Text_android_back}"
+                        AutomationProperties.Name="{DynamicResource Text_android_back}">
+                    <Path Data="M16,2 L4,10 L16,18 Z" Fill="#3B526F"
+                          Width="18" Height="18" Stretch="Uniform"/>
+                </Button>
+                <Button Name="AndroidGestureHome" Grid.Column="1" Background="Transparent"
+                        BorderThickness="0" Padding="6" MinHeight="46"
+                        ToolTip="{DynamicResource Text_android_home}"
+                        AutomationProperties.Name="{DynamicResource Text_android_home}">
+                    <Ellipse Width="17" Height="17" Fill="#3B526F"/>
+                </Button>
+                <Button Name="AndroidNavRecents" Grid.Column="2" Background="Transparent"
+                        BorderThickness="0" Padding="6" MinHeight="46"
+                        ToolTip="{DynamicResource Text_android_recents}"
+                        AutomationProperties.Name="{DynamicResource Text_android_recents}">
+                    <Path Data="M3,3 L17,3 L17,17 L3,17 Z" Fill="Transparent"
+                          Stroke="#3B526F" StrokeThickness="2" StrokeLineJoin="Round"
+                          Width="18" Height="18" Stretch="Uniform"/>
+                </Button>
+            </Grid>
         </Border>
     </Grid>
 </Window>
