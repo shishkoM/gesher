@@ -2049,7 +2049,7 @@ function Show-ModernConfirmDialog {
                 return
             }
             $accessTimer.Start()
-        }
+        }.GetNewClosure()
         $dialog.Add_Loaded($accessLoad)
         $dialog.Content.Add_Loaded($accessLoad)
     }
