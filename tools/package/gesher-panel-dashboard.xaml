@@ -1129,53 +1129,32 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Expander Style="{StaticResource MaterialAppExpander}"
-                                          AutomationProperties.Name="{Binding Label}">
-                                    <Expander.Header>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="56"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="24"
-                                                    Background="#E1E9F4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Image FlowDirection="LeftToRight" Source="{Binding IconImage}" Width="36" Height="36"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold" Foreground="#191C20"/>
-                                                <TextBlock Text="{Binding Package}" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
-                                                <TextBlock Text="{Binding ProxyText}" Visibility="{Binding ProxyVisibility}"
-                                                           FontSize="12" Foreground="#284777" Margin="0,2,0,0"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Expander.Header>
-                                    <Expander.Content>
-                                        <Border BorderBrush="#E0E2EC" BorderThickness="0,1,0,0" Padding="0,12,0,0">
-                                            <StackPanel>
-                                                <CheckBox Content="{DynamicResource Text_cp_separate_windows}"
-                                                          ToolTip="{DynamicResource Text_cp_separate_windows_tip}"
-                                                          IsChecked="{Binding SeparateWindows, Mode=OneWay}"
-                                                          Tag="{Binding Package}" Margin="0,0,0,12"/>
-                                                <StackPanel>
-                                                    <Button Style="{StaticResource AndroidActionRow}"
-                                                            Content="{DynamicResource Text_cp_btn_launch}"
-                                                            Tag="{Binding Package}" Visibility="{Binding LaunchVisibility}"/>
-                                                    <Button Style="{StaticResource AndroidActionRow}"
-                                                            Content="{DynamicResource Text_cp_btn_app_info}"
-                                                            Tag="{Binding Package}"/>
-                                                    <Button Style="{StaticResource AndroidActionRow}"
-                                                            Content="{DynamicResource Text_cp_btn_proxy}"
-                                                            ToolTip="{DynamicResource Text_cp_btn_proxy_tip}"
-                                                            Tag="{Binding Package}"/>
-                                                    <Button Style="{StaticResource AndroidActionRow}" Foreground="#BA1A1A"
-                                                            Content="{DynamicResource Text_cp_btn_uninstall}"
-                                                            Tag="{Binding Package}"/>
-                                                </StackPanel>
-                                            </StackPanel>
+                                <Button Name="AndroidAppInfoRow" Style="{StaticResource AndroidDestination}"
+                                        Tag="{Binding Package}" AutomationProperties.Name="{Binding Label}">
+                                    <Grid MinHeight="62">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="60"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="26"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="50" Height="50" CornerRadius="18"
+                                                Background="#E5EBF7" HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" FlowDirection="LeftToRight">
+                                            <Image FlowDirection="LeftToRight" Source="{Binding IconImage}"
+                                                   Width="43" Height="43" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
                                         </Border>
-                                    </Expander.Content>
-                                </Expander>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,5,0">
+                                            <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="#222B3A" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Package}" FontSize="12" Foreground="#647386"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="26"
+                                                   Foreground="#647386" FlowDirection="LeftToRight"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
