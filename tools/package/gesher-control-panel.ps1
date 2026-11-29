@@ -1818,7 +1818,7 @@ function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
     $button = $dialog.FindName('BtnRevokeAdmin')
     $status = $dialog.FindName('AdminStatus')
     $button.Content = Get-GesherText 'cp_admin_revoke'
-    $state = @{ Worker = $null; Revoking = $false; Closed = $false }
+    $state = @{ Worker = $null; Revoking = $false; Closed = $false; Started = $false }
     $orphanWorkers = $script:OrphanSpecialAccessWorkers
     # GetNewClosure owns a dynamic module. Bind the panel's commands before
     # entering it so callbacks retain the script's helpers for -Command callers.
@@ -1863,10 +1863,14 @@ function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
             $status.Visibility = 'Visible'
         }
     }.GetNewClosure())
-    $dialog.Content.Add_Loaded({
+    $adminLoad = {
+        if ($state.Closed -or $state.Started) { return }
+        $state.Started = $true
         try { $state.Worker = & $startWorker @($pkg) 'device-admin'; $timer.Start() }
         catch { & $panelLog "device admin: $($_.Exception.Message)" }
-    }.GetNewClosure())
+    }.GetNewClosure()
+    $dialog.Add_Loaded($adminLoad)
+    $dialog.Content.Add_Loaded($adminLoad)
     $adminCleanup = {
         if ($state.Closed) { return }
         $state.Closed = $true
@@ -1927,7 +1931,7 @@ function Show-ModernConfirmDialog {
         Initialize-PanelDeviceAdminControls $dialog $SpecialAccessPackage
         # The switches load and change in background runspaces; a timer of the dialog takes
         # their answers on the UI thread. A switch is disabled while its change is pending.
-        $accessState = @{ Query = $null; Pending = @{}; Closed = $false }
+        $accessState = @{ Query = $null; Pending = @{}; Closed = $false; Started = $false }
         $switchPanel = $dialog.FindName('SwitchPanel')
         $switchStatus = $dialog.FindName('SwitchStatus')
         $switchError = $dialog.FindName('SwitchError')
@@ -2029,8 +2033,9 @@ function Show-ModernConfirmDialog {
         $dialog.Add_Closed($accessCleanup)
         # Nothing runs before the dialog is shown: an error before ShowDialog leaves no
         # timer or background query behind.
-        $dialog.Content.Add_Loaded({
-            if ($accessState.Closed) { return }
+        $accessLoad = {
+            if ($accessState.Closed -or $accessState.Started) { return }
+            $accessState.Started = $true
             if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
                 $script:SettingsVisitVisible = $true
                 Send-PanelSettingsShown $script:ShowingTokens.ToArray()
@@ -2044,7 +2049,9 @@ function Show-ModernConfirmDialog {
                 return
             }
             $accessTimer.Start()
-        })
+        }
+        $dialog.Add_Loaded($accessLoad)
+        $dialog.Content.Add_Loaded($accessLoad)
     }
 
     $btnConfirm = $dialog.FindName('BtnConfirm')
