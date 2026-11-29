@@ -10,6 +10,8 @@ on:
       - tools/package/gesher-panel-message.xaml
       - tools/package/gesher-control-panel.ps1
       - tools/package/gesher-panel-view.ps1
+      - tools/package/gesher-panel-native.ps1
+      - tools/package/ui-messages.json
       - tools/ui-preview/**
       - compat/windows/host_dialog_theme.h
       - .github/workflows/android-settings-ui.yml
@@ -36,7 +38,7 @@ jobs:
               $window = [System.Windows.Markup.XamlReader]::Load($reader)
               if (-not ($window -is [System.Windows.Window])) { throw "$name did not load as a Window" }
               if ($name -eq 'dashboard') {
-                foreach ($control in @('AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards')) {
+                foreach ($control in @('AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards','HomePage','HomeAppsList','BtnHomeSettings','AppInfoPage','AppInfoHost','BtnAppInfoBack','RecentAppsPage','RecentWindowsList','NavBack','NavHome','NavRecents','AndroidClock')) {
                   if ($null -eq $window.FindName($control)) { throw "Missing $control" }
                 }
               } elseif ($name -eq 'confirm') {
@@ -49,13 +51,36 @@ jobs:
               Write-Host "PASS XAML view $name"
             } finally { $reader.Close() }
           }
-          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1')) {
+          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1','gesher-panel-native.ps1')) {
             $tokens = $null; $errors = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile(
               (Resolve-Path "tools/package/$file"), [ref]$tokens, [ref]$errors)
             if ($errors.Count -ne 0) { throw "$file PowerShell parser errors: $($errors | Out-String)" }
             Write-Host "PASS PowerShell syntax $file"
           }
+          # Host the real App info content inside the Settings view, not another Window.
+          $dashboard = [System.Windows.Markup.XamlReader]::Load(
+            [System.Xml.XmlNodeReader]::new(([xml][IO.File]::ReadAllText(
+              (Resolve-Path 'tools/package/gesher-panel-dashboard.xaml')))))
+          $confirm = [System.Windows.Markup.XamlReader]::Load(
+            [System.Xml.XmlNodeReader]::new(([xml][IO.File]::ReadAllText(
+              (Resolve-Path 'tools/package/gesher-panel-confirm.xaml')))))
+          $body = $confirm.Content
+          $confirm.Content = $null
+          $hostView = $dashboard.FindName('AppInfoHost')
+          $hostView.Resources.MergedDictionaries.Add($confirm.Resources)
+          $hostView.Content = $body
+          if (-not [object]::ReferenceEquals($hostView.Content, $body)) {
+            throw 'App info body could not be hosted inside the Settings window'
+          }
+          $hostView.Content = $null
+          . (Resolve-Path 'tools/package/gesher-panel-native.ps1')
+          if (-not ('Gesher.PanelAndroidTasks' -as [type])) { throw 'No safe Gesher window manager' }
+          $fake = [Gesher.PanelTask]::new()
+          if ([Gesher.PanelAndroidTasks]::CloseWindow($fake,'invalid.exe')) {
+            throw 'A non-Gesher window could be closed'
+          }
+          Write-Host 'PASS nested App info host and safe recent window manager'
       - name: Run UI and modal behavior contracts
         shell: powershell
         run: |
@@ -87,6 +112,8 @@ jobs:
             'tools/package/gesher-panel-confirm.xaml',
             'tools/package/gesher-panel-message.xaml',
             'tools/package/gesher-control-panel.ps1',
+            'tools/package/gesher-panel-native.ps1',
+            'tools/package/ui-messages.json',
             'compat/windows/host_dialog_theme.h',
             'compat/credentials/exact_alarm_dialog.inc'
           )
@@ -103,7 +130,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $target = 'preview'
           New-Item -ItemType Directory -Path $target -Force | Out-Null
-          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml', 'gesher-panel-native.ps1')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
           Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
@@ -144,7 +171,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP 'gesher-preview-legacy-catalog'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
-          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml', 'gesher-panel-native.ps1')) {
             Copy-Item -LiteralPath "preview/$file" -Destination "$dir/$file" -Force
           }
           $oldCatalog = Get-Content -LiteralPath 'preview/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json

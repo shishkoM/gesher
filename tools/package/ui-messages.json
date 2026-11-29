@@ -1303,6 +1303,38 @@
     "cp_remove_account_failed": {
       "en": "Could not remove account {0}.",
       "he": "לא ניתן להסיר את החשבון {0}."
+    },
+    "cp_android_welcome": {
+      "en": "Welcome to Gesher",
+      "he": "ברוכים הבאים לגשר"
+    },
+    "cp_android_settings": {
+      "en": "Settings",
+      "he": "הגדרות"
+    },
+    "cp_android_apps": {
+      "en": "Apps",
+      "he": "אפליקציות"
+    },
+    "cp_android_home": {
+      "en": "Home",
+      "he": "בית"
+    },
+    "cp_android_back": {
+      "en": "Back",
+      "he": "חזרה"
+    },
+    "cp_android_recents": {
+      "en": "Recent apps",
+      "he": "יישומים פתוחים"
+    },
+    "cp_android_recents_empty": {
+      "en": "No Gesher app windows are open",
+      "he": "אין כעת חלונות פתוחים של אפליקציות גשר"
+    },
+    "cp_android_close_app": {
+      "en": "Close this app window",
+      "he": "סגירת חלון היישום"
     }
   }
 }

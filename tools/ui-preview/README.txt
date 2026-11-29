@@ -31,3 +31,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-preview.ps1 -R
 תיקון השגיאה Unknown Gesher UI text: חבילת הבדיקה כוללת גם ui-messages.json מעודכן.
 בעת התקנה על גשר קיים יתווספו רק מפתחות חסרים (עברית ואנגלית), ללא החלפת התרגומים הקיימים.
 Restore-Original.cmd מחזיר את הקובץ המקורי מהגיבוי גם כשחבילת הבדיקה הקודמת לא גיבתה תרגומים.
+
+Android shell: Home opens the launcher, Settings opens the Control Center,
+and Back/Home/Recents navigate within one window. App info is shown inline.
+Recents shows real visible Gesher app windows only. The small X requests a
+normal WM_CLOSE after checking the window belongs to this Gesher installation;
+it never force-stops an Android process. Some background tasks have no window.

@@ -684,6 +684,145 @@ $script:AppSearchView = @{
     NoMatches = $window.FindName('AppSearchNoMatches')
 }
 
+
+# Android-style shell: distinct Home, Settings and actual open-window screens.
+$homePage = $window.FindName('HomePage')
+$homeAppsList = $window.FindName('HomeAppsList')
+$btnHomeSettings = $window.FindName('BtnHomeSettings')
+$recentAppsPage = $window.FindName('RecentAppsPage')
+$recentWindowsList = $window.FindName('RecentWindowsList')
+$recentEmpty = $window.FindName('RecentEmpty')
+$appInfoPage = $window.FindName('AppInfoPage')
+$appInfoHost = $window.FindName('AppInfoHost')
+$btnAppInfoBack = $window.FindName('BtnAppInfoBack')
+$navBack = $window.FindName('NavBack')
+$navHome = $window.FindName('NavHome')
+$navRecents = $window.FindName('NavRecents')
+$androidClock = $window.FindName('AndroidClock')
+$androidWifiIcon = $window.FindName('AndroidWifiIcon')
+$androidBatteryText = $window.FindName('AndroidBatteryText')
+$script:PanelPage = 'Home'
+$script:PageBeforeRecents = 'Home'
+$script:InlineAppInfo = $null
+$script:LastStatusTick = [DateTime]::MinValue
+$script:RecentRefreshAt = [DateTime]::MinValue
+
+function Update-AndroidStatusView {
+    # Show only real host wireless/battery data. A desktop without a battery has none.
+    $androidClock.Text = [DateTime]::Now.ToString('HH:mm')
+    try {
+        $wifi = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
+            Where-Object { $_.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Wireless80211 -and
+                $_.OperationalStatus -eq [System.Net.NetworkInformation.OperationalStatus]::Up } |
+            Select-Object -First 1
+        $androidWifiIcon.Visibility = if ($wifi) { 'Visible' } else { 'Collapsed' }
+    } catch { $androidWifiIcon.Visibility = 'Collapsed' }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        $power = [System.Windows.Forms.SystemInformation]::PowerStatus
+        $noBattery = (([int]$power.BatteryChargeStatus -band
+            [int][System.Windows.Forms.BatteryChargeStatus]::NoSystemBattery) -ne 0)
+        if (-not $noBattery -and $power.BatteryLifePercent -ge 0) {
+            $androidBatteryText.Text = ('{0}%' -f [Math]::Round(100 * $power.BatteryLifePercent))
+            $androidBatteryText.Visibility = 'Visible'
+        } else { $androidBatteryText.Visibility = 'Collapsed' }
+    } catch { $androidBatteryText.Visibility = 'Collapsed' }
+}
+
+function Update-RecentAppsView {
+    if ($script:PanelPage -ne 'Recents') { return }
+    try {
+        $windows = @([Gesher.PanelAndroidTasks]::ListWindows((Join-Path $here 'dalvikvm.exe')))
+        $recentWindowsList.ItemsSource = $windows
+        $recentEmpty.Visibility = if ($windows.Count -eq 0) { 'Visible' } else { 'Collapsed' }
+    } catch {
+        Write-PanelLog "recent windows: $($_.Exception.Message)"
+        $recentWindowsList.ItemsSource = @()
+        $recentEmpty.Visibility = 'Visible'
+    }
+    $script:RecentRefreshAt = [DateTime]::UtcNow.AddSeconds(2)
+}
+
+function Close-PanelInlineAppInfo([string] $destination = 'Settings') {
+    if (-not $script:InlineAppInfo) { return }
+    $script:InlineAppInfo.Destination = $destination
+    $script:InlineAppInfo.Frame.Continue = $false
+}
+
+function Show-PanelPage([string] $page) {
+    if ($script:InlineAppInfo) { Close-PanelInlineAppInfo $page; return }
+    if ($page -notin @('Home', 'Settings', 'Recents')) { return }
+    if ($page -eq 'Recents' -and $script:PanelPage -ne 'Recents') {
+        $script:PageBeforeRecents = $script:PanelPage
+    }
+    $script:PanelPage = $page
+    $homePage.Visibility = if ($page -eq 'Home') { 'Visible' } else { 'Collapsed' }
+    $panelScroll.Visibility = if ($page -eq 'Settings') { 'Visible' } else { 'Collapsed' }
+    $recentAppsPage.Visibility = if ($page -eq 'Recents') { 'Visible' } else { 'Collapsed' }
+    $appInfoPage.Visibility = 'Collapsed'
+    if ($page -eq 'Settings') { Update-PanelWindowLayout }
+    if ($page -eq 'Recents') { Update-RecentAppsView }
+}
+
+function Show-PanelInlineAppInfo($dialog) {
+    # Reparent the *existing* App info controls, not a second implementation of
+    # special access. Their Loaded/Unloaded events own background queries and cleanup.
+    $body = $dialog.Content
+    $cancel = $dialog.FindName('BtnCancel')
+    $frame = [System.Windows.Threading.DispatcherFrame]::new()
+    $visit = @{ Frame = $frame; Destination = 'Settings' }
+    $script:InlineAppInfo = $visit
+    $cancel.Visibility = 'Collapsed'
+    $cancel.Add_Click({ Close-PanelInlineAppInfo })
+    $appInfoHost.Resources.MergedDictionaries.Add($dialog.Resources)
+    try {
+        $dialog.Content = $null
+        $appInfoHost.Content = $body
+        $homePage.Visibility = 'Collapsed'
+        $panelScroll.Visibility = 'Collapsed'
+        $recentAppsPage.Visibility = 'Collapsed'
+        $appInfoPage.Visibility = 'Visible'
+        $btnAppInfoBack.Content = if ($isHe) { [char]0x2192 } else { [char]0x2190 }
+        [void]$btnAppInfoBack.Focus()
+        # The existing Settings visit protocol expects a modal lifetime. A
+        # nested dispatcher frame keeps its request ordering without a Window.
+        [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+    } finally {
+        $destination = $visit.Destination
+        $appInfoHost.Content = $null
+        $appInfoPage.Visibility = 'Collapsed'
+        [void]$appInfoHost.Resources.MergedDictionaries.Remove($dialog.Resources)
+        $script:InlineAppInfo = $null
+        if ($window.IsVisible) { Show-PanelPage $destination }
+    }
+}
+
+$btnHomeSettings.Add_Click({ Show-PanelPage 'Settings' })
+$btnAppInfoBack.Add_Click({ Close-PanelInlineAppInfo 'Settings' })
+$navHome.Add_Click({
+    if ($script:InlineAppInfo) { Close-PanelInlineAppInfo 'Home' }
+    else { Show-PanelPage 'Home' }
+})
+$navBack.Add_Click({
+    if ($script:InlineAppInfo) { Close-PanelInlineAppInfo 'Settings' }
+    elseif ($script:PanelPage -eq 'Recents') { Show-PanelPage $script:PageBeforeRecents }
+    elseif ($script:PanelPage -eq 'Settings') { Show-PanelPage 'Home' }
+})
+$navRecents.Add_Click({
+    if ($script:InlineAppInfo) { Close-PanelInlineAppInfo 'Recents' }
+    elseif ($script:PanelPage -eq 'Recents') { Show-PanelPage $script:PageBeforeRecents }
+    else { Show-PanelPage 'Recents' }
+})
+$window.Add_PreviewKeyDown({
+    param($sender, $event)
+    if ($event.Key -ne [System.Windows.Input.Key]::Escape) { return }
+    if ($script:InlineAppInfo) { Close-PanelInlineAppInfo 'Settings'; $event.Handled = $true }
+    elseif ($script:PanelPage -eq 'Recents') {
+        Show-PanelPage $script:PageBeforeRecents
+        $event.Handled = $true
+    }
+})
+
 function Update-PanelWindowLayout {
     # A short or scaled display can scroll the complete dashboard. Its app list
     # keeps a useful viewport rather than being squeezed behind the update and camera cards.
@@ -856,6 +995,7 @@ function Update-AppsView($installed, [hashtable] $ReadStamps = $null) {
         })
     }
     $script:ViewState.AppItems = $items
+    $homeAppsList.ItemsSource = $items
     Update-AppsFilter
     # Retain only icons used by the current view; removed apps release their entries.
     $script:ViewState.Icons = $icons
@@ -981,6 +1121,14 @@ function Invoke-PanelHeartbeat {
         Update-PanelUpdateView
     }
     try { Invoke-LiveRefreshTick } catch { }
+    try {
+        $now = [DateTime]::UtcNow
+        if ($now -ge $script:LastStatusTick.AddSeconds(30)) {
+            $script:LastStatusTick = $now
+            Update-AndroidStatusView
+        }
+        if ($script:PanelPage -eq 'Recents' -and $now -ge $script:RecentRefreshAt) { Update-RecentAppsView }
+    } catch { }
 }
 
 # Takes the system server's request (one line: a package, or empty for the panel itself).
@@ -1408,7 +1556,10 @@ function Invoke-PanelRequest {
         Add-PanelShowingTokens $request.Tokens
         Add-PanelShowingTokens (Receive-PanelResultTokens $request.Package)
         try { Show-AppInfoDialog $request.Package }
-        finally {
+        catch {
+            Write-PanelLog "App info request: $($_.Exception.Message)"
+            $statusMessage.Text = Get-GesherText 'cp_access_unavailable'
+        } finally {
             $tokens = $script:ShowingTokens.ToArray()
             $script:ShowingTokens.Clear()
             $script:ShowingPackage = $null
@@ -1712,11 +1863,11 @@ function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
             $status.Visibility = 'Visible'
         }
     }.GetNewClosure())
-    $dialog.Add_Loaded({
+    $dialog.Content.Add_Loaded({
         try { $state.Worker = & $startWorker @($pkg) 'device-admin'; $timer.Start() }
         catch { & $panelLog "device admin: $($_.Exception.Message)" }
     }.GetNewClosure())
-    $dialog.Add_Closed({
+    $dialog.Content.Add_Unloaded({
         $state.Closed = $true
         $timer.Stop()
         if ($state.Worker) { $orphanWorkers.Add($state.Worker); $state.Worker = $null }
@@ -1858,7 +2009,7 @@ function Show-ModernConfirmDialog {
                 $switchError.Visibility = 'Visible'
             }
         })
-        $dialog.Add_Closed({
+        $dialog.Content.Add_Unloaded({
             $accessTimer.Stop()
             $accessState.Closed = $true
             # Answers still running are disposed by the live timer once they finish.
@@ -1870,7 +2021,7 @@ function Show-ModernConfirmDialog {
         })
         # Nothing runs before the dialog is shown: an error before ShowDialog leaves no
         # timer or background query behind.
-        $dialog.Add_Loaded({
+        $dialog.Content.Add_Loaded({
             if ($accessState.Closed) { return }
             if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
                 $script:SettingsVisitVisible = $true
@@ -1923,6 +2074,10 @@ function Show-ModernConfirmDialog {
         $dialog.Add_ContentRendered({ $null = $btnCancel.Focus() })
     }
 
+    if ($CloseOnly -and $SpecialAccessPackage) {
+        Show-PanelInlineAppInfo $dialog
+        return $false
+    }
     $confirmed = $dialog.ShowDialog() -eq $true
     return (-not $CloseOnly -and $confirmed)
 }
@@ -2567,12 +2722,43 @@ $script:OnAppLaunch = {
     Start-Process -FilePath (Join-Path $here 'gesher-launch.exe') -ArgumentList 'launch', $pkg -WindowStyle Hidden
 }
 
+# The Home launcher and Recents both use the existing app launcher and real
+# Windows window activation/WM_CLOSE. Do not terminate a VM or another process.
+$homeAppsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
+    param($sender, $event)
+    $button = $event.OriginalSource -as [System.Windows.Controls.Button]
+    if ($button -and $button.Name -eq 'BtnLaunchHomeApp' -and $button.Tag) {
+        & $script:OnAppLaunch ([string]$button.Tag)
+        $event.Handled = $true
+    }
+})
+$recentWindowsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
+    param($sender, $event)
+    $button = $event.OriginalSource -as [System.Windows.Controls.Button]
+    if (-not $button -or -not $button.Tag) { return }
+    $runtime = Join-Path $here 'dalvikvm.exe'
+    try {
+        if ($button.Name -eq 'BtnCloseRecent') {
+            [void][Gesher.PanelAndroidTasks]::CloseWindow($button.Tag, $runtime)
+            Update-RecentAppsView
+            $event.Handled = $true
+        } elseif ($button.Name -eq 'BtnOpenRecent') {
+            [void][Gesher.PanelAndroidTasks]::ActivateWindow($button.Tag, $runtime)
+            $event.Handled = $true
+        }
+    } catch { Write-PanelLog "recent action: $($_.Exception.Message)" }
+})
+
 # The app's details (uninstall, special access), as an app's Settings screen opens them.
 $script:OnAppDetails = {
     param($pkg)
     if ($script:IsBusy -or $script:ShowingAppInfo) { return }
     $script:ShowingAppInfo = $true
-    try { Show-AppInfoDialog $pkg -FromList } finally { $script:ShowingAppInfo = $false }
+    try { Show-AppInfoDialog $pkg -FromList }
+    catch {
+        Write-PanelLog "App info: $($_.Exception.Message)"
+        $statusMessage.Text = Get-GesherText 'cp_access_unavailable'
+    } finally { $script:ShowingAppInfo = $false }
 }
 
 $script:OnAppUninstall = {
@@ -2771,6 +2957,7 @@ $window.Add_Closing({
 })
 $window.Add_Closed({
     $script:ActionState.Closed = $true
+    if ($script:InlineAppInfo) { $script:InlineAppInfo.Frame.Continue = $false }
     Close-PanelUpdates
     $script:LiveTimer.Stop()
     # Free the single-panel name now, not after the update worker drains: a start right
@@ -2782,6 +2969,8 @@ $window.Add_Closed({
 
 # Initial load
 Refresh-Dashboard
+Update-AndroidStatusView
+$script:LastStatusTick = [DateTime]::UtcNow
 $script:LiveTimer.Start()
 try { $window.ShowDialog() | Out-Null }
 finally {

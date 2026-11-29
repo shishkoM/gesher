@@ -16,7 +16,8 @@ $panelFiles = @(
     'gesher-control-panel.ps1',
     'gesher-panel-dashboard.xaml',
     'gesher-panel-confirm.xaml',
-    'gesher-panel-message.xaml'
+    'gesher-panel-message.xaml',
+    'gesher-panel-native.ps1'
 )
 $catalogFile = 'ui-messages.json'
 $files = @($panelFiles) + @($catalogFile)
