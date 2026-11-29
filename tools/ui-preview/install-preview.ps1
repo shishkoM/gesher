@@ -19,7 +19,10 @@ $panelFiles = @(
     'gesher-panel-message.xaml'
 )
 $catalogFile = 'ui-messages.json'
-$optionalFiles = @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
+# The new App Info view requires the updated New-PanelView ValidateSet.
+# Previous previews omitted gesher-panel-view.ps1 and would crash on app clicks.
+# Keep it in optionalFiles so older four-file backups remain compatible.
+$optionalFiles = @('gesher-panel-view.ps1','gesher-android-host.ps1','gesher-android-appinfo.ps1',
                    'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')
 $createdMarker = Join-Path $backupDir 'preview-created-files.txt'
 $files = @($panelFiles) + @($catalogFile)
