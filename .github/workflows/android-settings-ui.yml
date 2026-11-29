@@ -12,6 +12,10 @@ on:
       - tools/package/gesher-control-panel.ps1
       - tools/package/ui-messages.json
       - tools/package/gesher-panel-view.ps1
+      - tools/package/gesher-panel-appinfo.xaml
+      - tools/package/gesher-android-host.ps1
+      - tools/package/gesher-android-appinfo.ps1
+      - tools/package/gesher-android-appdata.ps1
       - tools/ui-preview/**
       - tests/windows/shell/AndroidLauncherNavigationChecks.ps1
       - compat/windows/host_dialog_theme.h
@@ -65,7 +69,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
-          foreach ($name in @('dashboard','confirm','message')) {
+          foreach ($name in @('dashboard','confirm','message','appinfo')) {
             $path = "tools/package/gesher-panel-$name.xaml"
             [xml]$doc = [IO.File]::ReadAllText((Resolve-Path $path), [Text.Encoding]::UTF8)
             $reader = [System.Xml.XmlNodeReader]::new($doc)
@@ -82,19 +86,58 @@ jobs:
                 foreach ($control in @('BtnCancel','BtnConfirm','DialogMessage','DialogTitle')) {
                   if ($null -eq $window.FindName($control)) { throw "Missing $control" }
                 }
+              } elseif ($name -eq 'appinfo') {
+                foreach ($control in @('AppInfoIcon','AppInfoLabel','AppInfoBack','AppInfoClearCache',
+                    'AppInfoDataSize','AppInfoCacheSize','AppInfoPermissions','AppInfoProxy',
+                    'AppInfoUninstall','AppInfoLaunch')) {
+                    if (-not $window.FindName($control)) { throw "Missing App Info control $control" }
+                }
               } elseif ($null -eq $window.FindName('BtnOk')) {
                 throw 'Message dialog lost its OK control'
               }
               Write-Host "PASS XAML view $name"
             } finally { $reader.Close() }
           }
-          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1')) {
+          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1',
+            'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1')) {
             $tokens = $null; $errors = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile(
               (Resolve-Path "tools/package/$file"), [ref]$tokens, [ref]$errors)
             if ($errors.Count -ne 0) { throw "$file PowerShell parser errors: $($errors | Out-String)" }
             Write-Host "PASS PowerShell syntax $file"
           }
+      - name: Verify live Windows status and safe asynchronous cache operations
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./tools/package/gesher-android-host.ps1
+          . ./tools/package/gesher-android-appdata.ps1
+          $status = Get-AndroidHostSnapshot
+          if ($status.WifiSignal -lt -1 -or $status.WifiSignal -gt 100) { throw 'Invalid WLAN signal quality' }
+          if ($status.BatteryAvailable -and ($status.BatteryPercent -lt 0 -or $status.BatteryPercent -gt 100)) {
+            throw 'Invalid battery percentage'
+          }
+          $profile = Join-Path $env:RUNNER_TEMP 'gesher-appinfo-storage-fixture'
+          $app = Get-GesherAppProfileDirectory $profile 'com.example.cachetest'
+          New-Item -ItemType Directory -Force -Path "$app/cache", "$app/files" | Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $app 'cache/temp.bin'), (New-Object byte[] 90))
+          [IO.File]::WriteAllBytes((Join-Path $app 'files/user.bin'), (New-Object byte[] 321))
+          $usage = [Gesher.AppStorage]::MeasureAsync($app)
+          if (-not $usage.Wait(15000)) { throw 'Storage measurement timed out' }
+          if ($usage.Result.CacheBytes -ne 90 -or $usage.Result.TotalBytes -ne 411) {
+            throw "Unexpected usage: $($usage.Result.TotalBytes), $($usage.Result.CacheBytes)"
+          }
+          $clear = [Gesher.AppStorage]::ClearCacheAsync($app)
+          if (-not $clear.Wait(15000) -or -not $clear.Result) { throw 'Cache operation failed' }
+          if ((Test-Path "$app/cache/temp.bin") -or -not (Test-Path "$app/files/user.bin")) {
+            throw 'Cache cleanup touched user data or left cache files behind'
+          }
+          $prefs = Get-AndroidUiPreferences $profile
+          Set-AndroidBatteryPreference $prefs.File $true
+          if (-not (Get-AndroidUiPreferences $profile).ShowBatteryPercent) { throw 'Battery preference did not persist' }
+          Set-AndroidBatteryPreference $prefs.File $false
+          if ((Get-AndroidUiPreferences $profile).ShowBatteryPercent) { throw 'Battery preference did not clear' }
+          Write-Host 'PASS real host status, persisted battery preference and safe async app cache'
       - name: Exercise Android home, Settings and Apps navigation
         shell: powershell
         run: |
@@ -130,6 +173,10 @@ jobs:
             'tools/package/gesher-panel-confirm.xaml',
             'tools/package/gesher-panel-message.xaml',
             'tools/package/gesher-control-panel.ps1',
+            'tools/package/gesher-panel-appinfo.xaml',
+            'tools/package/gesher-android-host.ps1',
+            'tools/package/gesher-android-appinfo.ps1',
+            'tools/package/gesher-android-appdata.ps1',
             'compat/windows/host_dialog_theme.h',
             'compat/credentials/exact_alarm_dialog.inc'
           )
@@ -146,7 +193,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $target = 'preview'
           New-Item -ItemType Directory -Path $target -Force | Out-Null
-          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml',
+              'gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-appinfo.xaml',
+              'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
           Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
@@ -156,15 +205,17 @@ jobs:
           # Catch mismatched message keys before allowing anyone to install the preview.
           $catalog = Get-Content -LiteralPath 'tools/package/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
           $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-          foreach ($name in @('dashboard','confirm','message')) {
+          foreach ($name in @('dashboard','confirm','message','appinfo')) {
             $content = Get-Content -LiteralPath "tools/package/gesher-panel-$name.xaml" -Raw -Encoding UTF8
             foreach ($match in [regex]::Matches($content, '\{DynamicResource Text_([A-Za-z0-9_]+)\}')) {
               $null = $keys.Add($match.Groups[1].Value)
             }
           }
-          $panelScript = Get-Content -LiteralPath 'tools/package/gesher-control-panel.ps1' -Raw -Encoding UTF8
-          foreach ($match in [regex]::Matches($panelScript, "Get-GesherText\s+['\x22]([A-Za-z0-9_]+)")) {
-            $null = $keys.Add($match.Groups[1].Value)
+          foreach ($psFile in @('gesher-control-panel.ps1','gesher-android-appinfo.ps1')) {
+            $panelScript = Get-Content -LiteralPath "tools/package/$psFile" -Raw -Encoding UTF8
+            foreach ($match in [regex]::Matches($panelScript, "Get-GesherText\s+['\x22]([A-Za-z0-9_]+)")) {
+              $null = $keys.Add($match.Groups[1].Value)
+            }
           }
           foreach ($key in $keys) {
             $entry = $catalog.messages.PSObject.Properties[$key]
