@@ -2861,7 +2861,9 @@ function Update-AndroidHomeApps {
     if (-not $searchTerm -or
         ([string]$settingsApp.Label).IndexOf($searchTerm,[StringComparison]::CurrentCultureIgnoreCase) -ge 0 -or
         'settings'.IndexOf($searchTerm,[StringComparison]::CurrentCultureIgnoreCase) -ge 0) {
-        $launcherItems.Add($settingsApp)
+        # Settings is pinned as the first app so it remains visible even
+        # when many Android packages are installed.
+        $launcherItems.Insert(0, $settingsApp)
     }
     $homeApps.ItemsSource = $launcherItems
     $homeEmpty.Visibility = if ($launcherItems.Count -eq 0) { 'Visible' } else { 'Collapsed' }
