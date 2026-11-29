@@ -71,19 +71,30 @@ if (-not $Restore) {
             $null = $neededKeys.Add($match.Groups[1].Value)
         }
     }
+    # Get-GesherText also accepts keys chosen at runtime (for example the
+    # charging/discharging and Bluetooth states). Scanning literal calls misses
+    # these values and previously made the Control Center fail on startup.
+    # Merge every missing *catalogued* translation, never replacing installed
+    # translations or unrelated preferences. This works with older releases and
+    # with a preview that has already been installed once.
+    foreach ($entry in $sourceCatalog.messages.PSObject.Properties) {
+        [void]$neededKeys.Add($entry.Name)
+    }
     $added = 0
     foreach ($key in $neededKeys) {
+        $entry = $sourceCatalog.messages.PSObject.Properties[$key]
+        if ($null -eq $entry -or
+            [string]::IsNullOrEmpty([string]$entry.Value.en) -or
+            [string]::IsNullOrEmpty([string]$entry.Value.he)) {
+            throw "The preview catalog is missing localized text: $key. No changes were made."
+        }
         if ($null -eq $installedCatalog.messages.PSObject.Properties[$key]) {
-            $entry = $sourceCatalog.messages.PSObject.Properties[$key]
-            if ($null -eq $entry -or $null -eq $entry.Value.en -or $null -eq $entry.Value.he) {
-                throw "The preview catalog is missing localized text: $key. No changes were made."
-            }
             $installedCatalog.messages | Add-Member -NotePropertyName $key -NotePropertyValue $entry.Value
             $added++
         }
     }
     $mergedCatalog = ConvertTo-Json -InputObject $installedCatalog -Depth 20
-    Write-Host "Verified $($neededKeys.Count) UI text keys. Added $added missing translations." -ForegroundColor Cyan
+    Write-Host "Verified $($neededKeys.Count) UI text keys (including dynamic keys). Added $added missing translations." -ForegroundColor Cyan
 }
 
 if ($Restore) {
