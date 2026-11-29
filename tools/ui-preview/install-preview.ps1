@@ -81,6 +81,8 @@ if ($Restore) {
         throw "No completed Android Settings preview backup found at $backupDir. Nothing changed."
     }
     foreach ($name in $panelFiles) {
+        if ($name -eq 'gesher-panel-native.ps1' -and
+            -not (Test-Path -LiteralPath (Join-Path $backupDir $name) -PathType Leaf)) { continue }
         if (-not (Test-Path -LiteralPath (Join-Path $backupDir $name) -PathType Leaf)) {
             throw "Backup is incomplete: $name. Nothing changed."
         }
@@ -88,7 +90,9 @@ if ($Restore) {
     # Backward compatible with backups created by the original four-file preview.
     # Such installations did not modify ui-messages.json, so there is no
     # catalog backup to restore unless the updated preview supplied one.
-    $restoreFiles = @($panelFiles)
+    $restoreFiles = @($panelFiles | Where-Object {
+        Test-Path -LiteralPath (Join-Path $backupDir $_) -PathType Leaf
+    })
     if (Test-Path -LiteralPath (Join-Path $backupDir $catalogFile) -PathType Leaf) {
         $restoreFiles += $catalogFile
     }
@@ -108,6 +112,13 @@ if ($Restore) {
             throw "An incomplete backup folder exists: $backupDir. Nothing changed."
         }
         foreach ($name in $panelFiles) {
+            if ($name -eq 'gesher-panel-native.ps1' -and
+                -not (Test-Path -LiteralPath (Join-Path $backupDir $name) -PathType Leaf)) {
+                # Earlier preview releases did not replace this helper. Capture the
+                # installed original before the newer preview overwrites it.
+                Copy-Item -LiteralPath (Join-Path $GesherDir $name) -Destination (Join-Path $backupDir $name) -ErrorAction Stop
+                continue
+            }
             if (-not (Test-Path -LiteralPath (Join-Path $backupDir $name) -PathType Leaf)) {
                 throw "An original backup file is missing: $name. Nothing changed."
             }
