@@ -66,3 +66,8 @@ and the existing App Info view embedded into Settings are added on top.
 
 Direct ZIP: successful builds publish gesher-android-settings-preview.zip as a
 single GitHub Release asset, with its direct download URL in the build summary.
+
+Android-style app notification popups are implemented in the Gesher native runtime.
+This reversible UI preview only adds the Notifications setting and cannot replace
+Windows toast banners on an older installed Gesher binary. Build and install the
+runtime with compat/windows/android_heads_up.cc and its JNI integration to enable it.
