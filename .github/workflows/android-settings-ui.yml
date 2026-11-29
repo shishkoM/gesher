@@ -10,6 +10,7 @@ on:
       - tools/package/gesher-panel-confirm.xaml
       - tools/package/gesher-panel-message.xaml
       - tools/package/gesher-control-panel.ps1
+      - tools/package/ui-messages.json
       - tools/package/gesher-panel-view.ps1
       - tools/ui-preview/**
       - compat/windows/host_dialog_theme.h
@@ -34,11 +35,28 @@ jobs:
           foreach ($key in @('android_home','android_settings','android_install_title','android_back')) {
             if ($null -eq $messages.messages.PSObject.Properties[$key]) { throw "Missing Android shell translation: $key" }
           }
-          foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidHomeInstallButton','AndroidHomeSettingsButton','AndroidSettingsPage','AndroidSettingsBack','AndroidSettingsSearch','AndroidSettingsDetail')) {
+          foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidHomeSearch','AndroidHomeSearchHint','AndroidSettingsPage','AndroidSettingsBack','AndroidSettingsSearch','AndroidSettingsDetail','AndroidAppsOverview','AndroidAppsInstall','AndroidAppsSeeAll','AndroidAppsNetwork','AndroidGestureHome')) {
             if ($x -notmatch ('Name="' + [regex]::Escape($name) + '"')) { throw "Missing UI element: $name" }
           }
-          foreach ($function in @('Show-AndroidScreen','Update-AndroidHomeApps','Set-AndroidCategory')) {
+          foreach ($function in @('Show-AndroidScreen','Go-AndroidBack','Update-AndroidHomeApps','Set-AndroidCategory')) {
             if ($p -notmatch ('function ' + $function + '[\s({]')) { throw "Missing shell function: $function" }
+          }
+          # Settings is an icon alongside installed apps; all installation actions
+          # are in Settings > Apps. The former three-button dock must not reappear.
+          foreach ($old in @('AndroidHomeInstallButton','AndroidHomeSettingsButton','AndroidHomeAppsButton')) {
+            if ($x.Contains($old) -or $p.Contains($old)) { throw "Obsolete launcher shortcut: $old" }
+          }
+          foreach ($text in @('__gesher_settings__', 'Show-AndroidScreen ''allapps''',
+                              "Show-AndroidScreen 'apps'", 'AndroidAppsInstall', 'AndroidHomeSearch')) {
+            if (-not $p.Contains($text) -and -not $x.Contains($text)) {
+              throw "Missing launcher workflow: $text"
+            }
+          }
+          foreach ($key in @('android_search_apps','android_see_all_apps',
+                             'android_install_summary','android_apps_count_suffix')) {
+            if ($null -eq $messages.messages.PSObject.Properties[$key]) {
+              throw "Missing Settings app text: $key"
+            }
           }
           Write-Host 'PASS Android launcher and Settings structure'
       - name: Validate PowerShell scripts and render XAML controls
@@ -54,7 +72,9 @@ jobs:
               $window = [System.Windows.Markup.XamlReader]::Load($reader)
               if (-not ($window -is [System.Windows.Window])) { throw "$name did not load as a Window" }
               if ($name -eq 'dashboard') {
-                foreach ($control in @('AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards')) {
+                if ($window.Width -gt 500 -or $window.Width -lt 360) { throw 'Android launcher no longer uses phone width' }
+                foreach ($control in @('AndroidHomeApps','AndroidHomeSearch','AndroidAppsOverview','AndroidAppsInstall',
+                    'AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards')) {
                   if ($null -eq $window.FindName($control)) { throw "Missing $control" }
                 }
               } elseif ($name -eq 'confirm') {
