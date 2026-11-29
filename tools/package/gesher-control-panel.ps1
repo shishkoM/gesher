@@ -2773,6 +2773,11 @@ $appsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windo
     $btn = $e.OriginalSource -as [System.Windows.Controls.Button]
     if ($btn -and $btn.Tag) {
         $pkg = [string]$btn.Tag
+        if ($btn.Name -eq 'AndroidAppInfoRow') {
+            & $script:OnAppDetails $pkg
+            $e.Handled = $true
+            return
+        }
         if ($btn.Content -eq (Get-GesherText 'cp_btn_launch')) {
             & $script:OnAppLaunch $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_app_info')) {
