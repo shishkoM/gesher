@@ -2,7 +2,16 @@
 # A real WPF app details page. Only existing, operational Gesher actions appear.
 . (Join-Path $here 'gesher-android-appdata.ps1')
 
-function Show-AndroidAppInfoWindow([string]$pkg) {
+# In the Android shell the original App Info body is reparented to the
+# Settings content frame. Standalone mode is retained for legacy callers/tests.
+function Close-AndroidInlineAppInfo([string] $destination = 'allapps') {
+    $visit = $script:InlineAppInfoState
+    if (-not $visit) { return }
+    $visit.Destination = $destination
+    $visit.Frame.Continue = $false
+}
+
+function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
     if ($pkg -cnotmatch '\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z') { return }
     $item = $script:ViewState.AppItems | Where-Object { $_.Package -ceq $pkg } | Select-Object -First 1
     if (-not $item) {
@@ -12,7 +21,7 @@ function Show-AndroidAppInfoWindow([string]$pkg) {
     if (-not $item) { return }
     $dir = Get-GesherAppProfileDirectory $root $pkg
     $info = New-PanelView 'appinfo' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection }
-    $info.Owner = $window
+    if (-not $Inline) { $info.Owner = $window }
     $info.Title = [string]$item.Label
     $info.FindName('AppInfoLabel').Text = [string]$item.Label
     $info.FindName('AppInfoPackage').Text = $pkg
@@ -67,11 +76,15 @@ function Show-AndroidAppInfoWindow([string]$pkg) {
             $clear = $null
         }
     })
-    $info.FindName('AppInfoBack').Add_Click({ $info.Close() })
+    $info.FindName('AppInfoBack').Add_Click({
+        if ($script:InlineAppInfoState) { Close-AndroidInlineAppInfo }
+        else { $info.Close() }
+    })
     $info.FindName('AppInfoLaunch').Add_Click({ & $script:OnAppLaunch $pkg })
     $info.FindName('AppInfoUninstall').Add_Click({
         if ($script:IsBusy) { return }
-        $info.Close()
+        if ($script:InlineAppInfoState) { Close-AndroidInlineAppInfo }
+        else { $info.Close() }
         & $script:OnAppUninstall $pkg
     })
     $info.FindName('AppInfoProxy').Add_Click({
@@ -92,6 +105,34 @@ function Show-AndroidAppInfoWindow([string]$pkg) {
     })
     $info.Add_Closed({ $state.Closed = $true; $ticker.Stop() })
     $info.Add_Loaded({ $ticker.Start() })
-    try { $null = $info.ShowDialog() }
-    finally { $ticker.Stop(); $state.Closed = $true }
+    if (-not $Inline) {
+        try { $null = $info.ShowDialog() }
+        finally { $ticker.Stop(); $state.Closed = $true }
+        return
+    }
+    $host = $window.FindName('AndroidInlineAppInfo')
+    if (-not $host) { throw 'Android inline App Info host is unavailable' }
+    $frame = [System.Windows.Threading.DispatcherFrame]::new()
+    $visit = @{ Frame = $frame; Destination = 'allapps' }
+    $body = $info.Content
+    try {
+        $script:InlineAppInfoState = $visit
+        # Reuse the existing App Info layout and its controls, preserving all
+        # storage, cache, permissions, proxy, launch and uninstall actions.
+        $info.Content = $null
+        $body.RowDefinitions[2].Height = [System.Windows.GridLength]::new(0)
+        $host.Resources.MergedDictionaries.Add($info.Resources)
+        $host.Content = $body
+        $host.Visibility = 'Visible'
+        $ticker.Start()
+        [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+    } finally {
+        $ticker.Stop()
+        $state.Closed = $true
+        $host.Content = $null
+        $host.Visibility = 'Collapsed'
+        [void]$host.Resources.MergedDictionaries.Remove($info.Resources)
+        $script:InlineAppInfoState = $null
+        if ($window.IsVisible) { Show-AndroidScreen ([string]$visit.Destination) }
+    }
 }
