@@ -378,25 +378,58 @@
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
             </Canvas>
 
-            <!-- Android-style status bar with live time. Icons are decorative. -->
-            <Grid Grid.Row="0" Margin="26,13,24,0" Height="25">
+            <!-- Live status from the Windows host. No fake cellular or full battery icon. -->
+            <Grid Grid.Row="0" Margin="26,13,24,0" Height="26">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Name="AndroidSystemTime" Text="09:41" FontSize="14" FontWeight="SemiBold"
+                <TextBlock Name="AndroidSystemTime" Text="--:--" FontSize="14" FontWeight="SemiBold"
                            Foreground="#27364E" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                             FlowDirection="LeftToRight">
-                    <Path Data="M 1,6 Q 8,0 15,6 M 4,9 Q 8,5 12,9 M 8,12 L 8,13"
-                          Stroke="#27364E" StrokeThickness="1.8" StrokeStartLineCap="Round"
-                          Width="17" Height="15" Stretch="None" Margin="0,0,8,0"/>
-                    <Path Data="M 1,14 L 14,1 L 14,14 Z" Fill="#27364E"
-                          Width="15" Height="15" Stretch="Uniform" Margin="0,0,8,0"/>
-                    <Border Width="20" Height="11" BorderBrush="#27364E" BorderThickness="1.5"
-                            CornerRadius="3" Padding="2" VerticalAlignment="Center">
-                        <Border Background="#27364E" CornerRadius="1"/>
-                    </Border>
+                    <Grid Name="AndroidWiFiIcon" Width="20" Height="18" Visibility="Collapsed"
+                          Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Path Name="AndroidWifiHigh" Data="M1,5 Q10,-2 19,5" Stroke="#27364E"
+                              StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+                        <Path Name="AndroidWifiMid" Data="M4,10 Q10,5 16,10" Stroke="#27364E"
+                              StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+                        <Path Name="AndroidWifiLow" Data="M8,15 Q10,13 12,15" Stroke="#27364E"
+                              StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+                    </Grid>
+                    <TextBlock Name="AndroidEthernetIcon" Text="&#xE839;" FontFamily="Segoe MDL2 Assets"
+                               FontSize="17" Foreground="#27364E" Visibility="Collapsed"
+                               Margin="0,0,9,0" VerticalAlignment="Center"/>
+                    <TextBlock Name="AndroidOfflineIcon" Text="&#x26A0;" FontSize="14"
+                               Foreground="#27364E" Visibility="Collapsed"
+                               Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <StackPanel Name="AndroidBatteryRoot" Orientation="Horizontal" Visibility="Collapsed"
+                                VerticalAlignment="Center">
+                        <TextBlock Name="AndroidBatteryPercent" Text="" FontSize="12"
+                                   FontWeight="SemiBold" Foreground="#27364E"
+                                   VerticalAlignment="Center" Visibility="Collapsed"
+                                   Margin="0,0,5,0"/>
+                        <Grid Width="25" Height="15" VerticalAlignment="Center">
+                            <Border Width="21" Height="13" HorizontalAlignment="Left"
+                                    BorderBrush="#27364E" BorderThickness="1.3"
+                                    CornerRadius="3" Background="Transparent"/>
+                            <Border Width="2" Height="6" Background="#27364E" CornerRadius="1"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <Border Width="17" Height="9" HorizontalAlignment="Left"
+                                    Margin="2,0,0,0" VerticalAlignment="Center"
+                                    Background="Transparent" ClipToBounds="True">
+                                <Border Name="AndroidBatteryFill" Width="0" Height="9"
+                                        Background="#27364E" CornerRadius="1" HorizontalAlignment="Left"/>
+                            </Border>
+                            <TextBlock Name="AndroidChargingGlyph" Text="&#x26A1;" FontSize="11"
+                                       Foreground="#FFFFFF" Visibility="Collapsed" FontWeight="Bold"
+                                       HorizontalAlignment="Left" Margin="5,-1,0,0"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
             <StackPanel Grid.Row="1" Margin="26,32,24,30" HorizontalAlignment="Left">
@@ -437,9 +470,9 @@
                                                 </Style>
                                             </Border.Style>
                                             <Grid>
-                                                <Image Source="{Binding IconImage}" Width="52" Height="52"
+                                                <Image FlowDirection="LeftToRight" Source="{Binding IconImage}" Width="52" Height="52"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <Image.Style>
+                                                    <Image FlowDirection="LeftToRight".Style>
                                                         <Style TargetType="Image">
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding Package}"
@@ -450,11 +483,12 @@
                                                         </Style>
                                                     </Image.Style>
                                                 </Image>
-                                                <TextBlock Text="&#x2699;" FontFamily="Segoe UI Symbol"
-                                                           FontSize="42" Foreground="#435D86"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
+                                                <Path Width="41" Height="41" Fill="#365A8E"
+                                                      Stretch="Uniform" FlowDirection="LeftToRight"
+                                                      Data="F0 M19.14,12.94 C19.18,12.64 19.2,12.32 19.2,12 C19.2,11.68 19.18,11.36 19.13,11.06 L21.16,9.48 C21.34,9.34 21.39,9.09 21.27,8.89 L19.35,5.57 C19.23,5.37 18.99,5.29 18.77,5.37 L16.38,6.33 C15.88,5.95 15.33,5.63 14.73,5.39 L14.37,2.85 C14.34,2.62 14.14,2.45 13.9,2.45 L10.06,2.45 C9.82,2.45 9.62,2.62 9.59,2.85 L9.23,5.39 C8.63,5.63 8.08,5.95 7.58,6.33 L5.19,5.37 C4.97,5.29 4.73,5.37 4.61,5.57 L2.69,8.89 C2.57,9.09 2.62,9.34 2.8,9.48 L4.83,11.06 C4.78,11.36 4.76,11.68 4.76,12 C4.76,12.32 4.78,12.64 4.83,12.94 L2.8,14.52 C2.62,14.66 2.57,14.91 2.69,15.11 L4.61,18.43 C4.73,18.63 4.97,18.71 5.19,18.63 L7.58,17.67 C8.08,18.05 8.63,18.37 9.23,18.61 L9.59,21.15 C9.62,21.38 9.82,21.55 10.06,21.55 L13.9,21.55 C14.14,21.55 14.34,21.38 14.37,21.15 L14.73,18.61 C15.33,18.37 15.88,18.05 16.38,17.67 L18.77,18.63 C18.99,18.71 19.23,18.63 19.35,18.43 L21.27,15.11 C21.39,14.91 21.34,14.66 21.16,14.52 Z M12,15.5 A3.5,3.5 0 1 0 12,8.5 A3.5,3.5 0 1 0 12,15.5 Z"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Path.Style>
+                                                        <Style TargetType="Path">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding Package}"
@@ -463,8 +497,8 @@
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
+                                                    </Path.Style>
+                                                </Path>
                                             </Grid>
                                         </Border>
                                         <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="Medium"
@@ -1017,7 +1051,7 @@
                                             </Grid.ColumnDefinitions>
                                             <Border Grid.Column="0" Width="48" Height="48" CornerRadius="24"
                                                     Background="#E1E9F4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Image Source="{Binding IconImage}" Width="36" Height="36"
+                                                <Image FlowDirection="LeftToRight" Source="{Binding IconImage}" Width="36" Height="36"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center">
