@@ -2525,6 +2525,18 @@ $btnOpenStore.Add_Click({
     Start-Process -FilePath (Join-Path $here 'gesher-launch.exe') -ArgumentList 'launch', 'com.aurora.store' -WindowStyle Hidden
 })
 
+# Every install requested through the launcher, Apps page, or drag-and-drop
+# uses the same Android-style floating confirmation before touching app data.
+function Invoke-AndroidInstallConfirmation([string[]] $files) {
+    if ($script:IsBusy -or -not $files -or $files.Count -eq 0) { return }
+    $firstFile = [IO.Path]::GetFileName($files[0])
+    $caption = if ($files.Count -eq 1) { $firstFile } else { "$firstFile (+$($files.Count - 1))" }
+    $confirmed = Show-ModernConfirmDialog -Title (Get-GesherText 'android_install_title') -Message $caption -Detail (Get-GesherText 'android_install_desc') -ConfirmText (Get-GesherText 'android_install_action') -CancelText (Get-GesherText 'android_cancel')
+    if ($confirmed) {
+        [void](Start-PanelAction 'Install' @{ Files = @($files) } (Get-GesherText 'cp_installing' @($firstFile)))
+    }
+}
+
 # Install APK Button Handler
 $btnInstallApk.Add_Click({
     if ($script:IsBusy) { return }
@@ -2533,7 +2545,7 @@ $btnInstallApk.Add_Click({
     if ($ofd.ShowDialog() -eq $true) {
         $file = $ofd.FileName
         $fileName = [System.IO.Path]::GetFileName($file)
-        [void](Start-PanelAction 'Install' @{ Files = @($file) } (Get-GesherText 'cp_installing' @($fileName)))
+        Invoke-AndroidInstallConfirmation @($file)
     }
 })
 
@@ -2544,7 +2556,7 @@ function Invoke-PanelFileDrop($e) {
         $files = $e.Data.GetData([System.Windows.DataFormats]::FileDrop)
         $packages = @($files | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -in '.apk', '.apks', '.xapk', '.apkm', '.apk+' })
         if ($packages.Count) {
-            [void](Start-PanelAction 'Install' @{ Files = $packages } (Get-GesherText 'cp_installing' @([IO.Path]::GetFileName($packages[0]))))
+            Invoke-AndroidInstallConfirmation @($packages)
         }
     }
 }
@@ -2941,8 +2953,7 @@ $window.Add_PreviewKeyDown({
     if ($chooser.ShowDialog($window) -ne $true) { return }
     $file = $chooser.FileName
     $filename = [IO.Path]::GetFileName($file)
-    $confirmed = Show-ModernConfirmDialog -Title (Get-GesherText 'android_install_title') -Message $filename -Detail (Get-GesherText 'android_install_desc') -ConfirmText (Get-GesherText 'android_install_action') -CancelText (Get-GesherText 'android_cancel')
-    if ($confirmed) { [void](Start-PanelAction 'Install' @{ Files = @($file) } (Get-GesherText 'cp_installing' @($filename))) }
+    Invoke-AndroidInstallConfirmation @($file)
 })
 Update-AndroidHomeApps
 Update-AndroidClock
