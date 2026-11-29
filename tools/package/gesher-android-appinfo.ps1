@@ -68,7 +68,7 @@ function Show-AndroidAppInfoWindow([string]$pkg) {
     })
     $info.FindName('AppInfoPermissions').Add_Click({
         if ($script:IsBusy) { return }
-        Show-AppInfoDialog $pkg -FromList
+        Show-AppInfoDialog $pkg -FromList -OwnerWindow $info
     })
     $clearButton.Add_Click({
         if ($null -ne $clear -or $script:IsBusy) { return }
