@@ -2054,24 +2054,6 @@ function Show-ModernConfirmDialog {
             }
             $accessTimer.Start()
             })
-        } else {
-            $dialog.Add_Loaded({
-            if ($accessState.Closed -or $accessState.Started) { return }
-            $accessState.Started = $true
-            if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
-                $script:SettingsVisitVisible = $true
-                Send-PanelSettingsShown $script:ShowingTokens.ToArray()
-            }
-            try { $accessState.Query = Start-PanelSpecialAccess @($SpecialAccessPackage) }
-            catch {
-                Write-PanelLog "special access: $($_.Exception.Message)"
-                $switchStatus.Visibility = 'Collapsed'
-                $switchError.Text = Get-GesherText 'cp_access_unavailable'
-                $switchError.Visibility = 'Visible'
-                return
-            }
-            $accessTimer.Start()
-            })
         }
     }
 
@@ -2116,6 +2098,26 @@ function Show-ModernConfirmDialog {
     if ($CloseOnly -and $inlinePackage -and (Get-Command Show-PanelInlineAppInfo -ErrorAction SilentlyContinue)) {
         Show-PanelInlineAppInfo $dialog
         return $false
+    }
+    # Legacy modal fallback: schedule the background permissions query before
+    # showing the window. A direct Windows Close can precede Content.Loaded,
+    # which otherwise loses the Settings request entirely.
+    if ($inlinePackage) {
+        if (-not $accessState.Started) {
+            $accessState.Started = $true
+            if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
+                $script:SettingsVisitVisible = $true
+                Send-PanelSettingsShown $script:ShowingTokens.ToArray()
+            }
+            try { $accessState.Query = Start-PanelSpecialAccess @($SpecialAccessPackage) }
+            catch {
+                Write-PanelLog "special access modal: $($_.Exception.Message)"
+                $switchStatus.Visibility = 'Collapsed'
+                $switchError.Text = Get-GesherText 'cp_access_unavailable'
+                $switchError.Visibility = 'Visible'
+            }
+            if ($accessState.Query) { $accessTimer.Start() }
+        }
     }
     $confirmed = $dialog.ShowDialog() -eq $true
     return (-not $CloseOnly -and $confirmed)
