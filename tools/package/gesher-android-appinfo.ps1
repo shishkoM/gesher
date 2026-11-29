@@ -18,6 +18,18 @@ function Show-AndroidAppInfoWindow([string]$pkg) {
     $info.FindName('AppInfoPackage').Text = $pkg
     $info.FindName('AppInfoIcon').Source = $item.IconImage
     $info.FindName('AppInfoLaunch').Visibility = $item.LaunchVisibility
+    $separateWindowsBox = $info.FindName('AppInfoSeparateWindows')
+    $separateWindowsBox.IsChecked = [bool]$item.SeparateWindows
+    $separateWindowsBox.Add_Click({
+        if ($script:IsBusy) { $separateWindowsBox.IsChecked = [bool]$item.SeparateWindows; return }
+        try {
+            Set-AppSeparateWindows $pkg ([bool]$separateWindowsBox.IsChecked)
+            $item.SeparateWindows = [bool]$separateWindowsBox.IsChecked
+        } catch {
+            $separateWindowsBox.IsChecked = [bool]$item.SeparateWindows
+            $info.FindName('AppInfoResult').Text = [string]$_.Exception.Message
+        }
+    })
     $dataText = $info.FindName('AppInfoDataSize')
     $cacheText = $info.FindName('AppInfoCacheSize')
     $resultText = $info.FindName('AppInfoResult')
