@@ -23,7 +23,7 @@ $catalogFile = 'ui-messages.json'
 # Previous previews omitted gesher-panel-view.ps1 and would crash on app clicks.
 # Keep it in optionalFiles so older four-file backups remain compatible.
 $optionalFiles = @('gesher-panel-view.ps1','gesher-android-host.ps1','gesher-android-appinfo.ps1',
-                   'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')
+                   'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml','gesher-panel-native.ps1')
 $createdMarker = Join-Path $backupDir 'preview-created-files.txt'
 $files = @($panelFiles) + @($catalogFile)
 

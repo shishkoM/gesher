@@ -56,3 +56,10 @@ Restore-Original.cmd מחזיר את הקובץ המקורי מהגיבוי גם
 - לא נוספו פעולות שאינן נתמכות כמו Clear app data בלתי הפיך, Bluetooth routing פר-אפליקציה
   או קליטה סלולרית מדומה. ממשק Windows בלבד אינו משכפל לחלוטין את Android SystemUI.
 - החבילה היא תיקון ממשק לגרסת גשר מותקנת, ולא תחליף ל-build המלא של הרכיבים המקוריים.
+
+Preserved navigation variant: this package is based on the fully developed
+feature/android-home-shell branch, not the reduced feature/android-settings-ui
+prototype. Existing wallpaper, Settings categories, Wi-Fi and battery glyphs,
+search, translations and functional app management are retained. New bottom
+Android Back/Home/Recents controls, safely closed real Gesher app windows,
+and the existing App Info view embedded into Settings are added on top.

@@ -5,6 +5,7 @@ on:
     branches:
       - feature/android-settings-ui
       - feature/android-home-shell
+      - feature/android-preserved-navigation
     paths:
       - tools/package/gesher-panel-dashboard.xaml
       - tools/package/gesher-panel-confirm.xaml
@@ -12,6 +13,7 @@ on:
       - tools/package/gesher-control-panel.ps1
       - tools/package/ui-messages.json
       - tools/package/gesher-panel-view.ps1
+      - tools/package/gesher-panel-native.ps1
       - tools/package/gesher-panel-appinfo.xaml
       - tools/package/gesher-android-host.ps1
       - tools/package/gesher-android-appinfo.ps1
@@ -19,6 +21,7 @@ on:
       - tools/ui-preview/**
       - tests/windows/shell/AndroidLauncherNavigationChecks.ps1
       - tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
+      - tests/windows/shell/AndroidInlineAppInfoChecks.ps1
       - compat/windows/host_dialog_theme.h
       - .github/workflows/android-settings-ui.yml
   workflow_dispatch:
@@ -41,7 +44,7 @@ jobs:
           foreach ($key in @('android_home','android_settings','android_install_title','android_back')) {
             if ($null -eq $messages.messages.PSObject.Properties[$key]) { throw "Missing Android shell translation: $key" }
           }
-          foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidHomeSearch','AndroidHomeSearchHint','AndroidSettingsPage','AndroidSettingsBack','AndroidSettingsSearch','AndroidSettingsDetail','AndroidAppsOverview','AndroidAppsInstall','AndroidAppsSeeAll','AndroidAppsNetwork','AndroidGestureHome')) {
+          foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidHomeSearch','AndroidHomeSearchHint','AndroidSettingsPage','AndroidSettingsBack','AndroidSettingsSearch','AndroidSettingsDetail','AndroidAppsOverview','AndroidAppsInstall','AndroidAppsSeeAll','AndroidAppsNetwork','AndroidGestureHome','AndroidNavBack','AndroidNavRecents','AndroidRecentAppsPage','AndroidRecentWindows','AndroidInlineAppInfo','AndroidBatteryFill')) {
             if ($x -notmatch ('Name="' + [regex]::Escape($name) + '"')) { throw "Missing UI element: $name" }
           }
           foreach ($function in @('Show-AndroidScreen','Go-AndroidBack','Update-AndroidHomeApps','Set-AndroidCategory')) {
@@ -80,7 +83,7 @@ jobs:
               if ($name -eq 'dashboard') {
                 if ($window.Width -gt 500 -or $window.Width -lt 360) { throw 'Android launcher no longer uses phone width' }
                 foreach ($control in @('AndroidHomeApps','AndroidHomeSearch','AndroidAppsOverview','AndroidAppsInstall',
-                    'AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards')) {
+                    'AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards','AndroidNavBack','AndroidNavRecents','AndroidRecentAppsPage','AndroidRecentWindows','AndroidInlineAppInfo','AndroidBatteryFill')) {
                   if ($null -eq $window.FindName($control)) { throw "Missing $control" }
                 }
               } elseif ($name -eq 'confirm') {
@@ -100,7 +103,7 @@ jobs:
             } finally { $reader.Close() }
           }
           foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1',
-            'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1')) {
+            'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-panel-native.ps1')) {
             $tokens = $null; $errors = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile(
               (Resolve-Path "tools/package/$file"), [ref]$tokens, [ref]$errors)
@@ -147,6 +150,10 @@ jobs:
         shell: powershell
         run: |
           tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
+      - name: Open App Info inside the existing Settings view
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidInlineAppInfoChecks.ps1
       - name: Run UI and modal behavior contracts
         shell: powershell
         run: |
@@ -183,6 +190,7 @@ jobs:
             'tools/package/gesher-android-host.ps1',
             'tools/package/gesher-android-appinfo.ps1',
             'tools/package/gesher-android-appdata.ps1',
+            'tools/package/gesher-panel-native.ps1',
             'compat/windows/host_dialog_theme.h',
             'compat/credentials/exact_alarm_dialog.inc'
           )
@@ -202,7 +210,7 @@ jobs:
           foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml',
               'gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-view.ps1',
               'gesher-panel-appinfo.xaml','gesher-android-host.ps1',
-              'gesher-android-appinfo.ps1','gesher-android-appdata.ps1')) {
+              'gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-panel-native.ps1')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
           Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
@@ -289,14 +297,14 @@ jobs:
             throw 'Preview did not update New-PanelView to support the appinfo window'
           }
           foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
-                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')) {
+                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml','gesher-panel-native.ps1')) {
             if (-not (Test-Path -LiteralPath "$dir/$file")) {
               throw "Preview did not install $file"
             }
           }
           & "preview/install-preview.ps1" -GesherDir $dir -Restore -NoLaunch
           foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
-                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')) {
+                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml','gesher-panel-native.ps1')) {
             if (Test-Path -LiteralPath "$dir/$file") {
               throw "Restore did not remove preview-only file $file"
             }

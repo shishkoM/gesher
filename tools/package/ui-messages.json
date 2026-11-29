@@ -1631,6 +1631,22 @@
     "android_app_info_open_error": {
       "en": "Could not open app settings. Gesher will remain open. Details have been saved to the log.",
       "he": "לא ניתן לפתוח את הגדרות האפליקציה. גשר יישאר פתוח. פרטי התקלה נשמרו ביומן."
+    },
+    "android_recents": {
+      "en": "Recent apps",
+      "he": "יישומים פתוחים"
+    },
+    "android_recent_window": {
+      "en": "Open Gesher window",
+      "he": "חלון גשר פתוח"
+    },
+    "android_recent_empty": {
+      "en": "No Gesher app windows are open",
+      "he": "אין כרגע חלונות פתוחים של אפליקציות גשר"
+    },
+    "android_close_window": {
+      "en": "Close app window",
+      "he": "סגירת חלון האפליקציה"
     }
   }
 }

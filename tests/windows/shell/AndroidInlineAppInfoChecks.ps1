@@ -1,0 +1,84 @@
+# Regression: App Info is hosted inside the existing Android Settings window.
+# It must not create another visible top-level window or lose the working actions.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
+$here = (Resolve-Path (Join-Path $PSScriptRoot '../../../tools/package')).Path
+$root = Join-Path $env:TEMP ('gesher-inline-appinfo-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $root | Out-Null
+$flowDirection = [System.Windows.FlowDirection]::LeftToRight
+$script:IsBusy = $false
+$script:InlineAppInfoState = $null
+$script:ViewState = @{ AppItems = @(
+    [pscustomobject]@{
+        Package='com.example.inline'; Label='Inline Test'
+        IconImage=$null; LaunchVisibility=[System.Windows.Visibility]::Visible
+        SeparateWindows=$false
+    }
+) }
+$script:OnAppLaunch = { param($package) }
+$script:OnAppProxy = { param($package) }
+$script:OnAppUninstall = { param($package) }
+$script:ResultPage = ''
+function Show-AndroidScreen([string]$page) { $script:ResultPage = $page }
+function Set-AppSeparateWindows([string]$package,[bool]$enabled) { }
+function Show-AppInfoDialog { param([string]$package,[switch]$FromList,[System.Windows.Window]$OwnerWindow) }
+function Show-ModernConfirmDialog { param([string]$Title,[string]$Message,[string]$ConfirmText,[string]$CancelText,[System.Windows.Window]$OwnerWindow) return $false }
+function Refresh-Dashboard { throw 'Unexpected dashboard refresh' }
+. (Join-Path $here 'gesher-ui.ps1')
+. (Join-Path $here 'gesher-panel-view.ps1')
+. (Join-Path $here 'gesher-android-appinfo.ps1')
+$window = New-PanelView 'dashboard' @{ PanelFlowDirection = $flowDirection }
+$window.ShowInTaskbar = $false
+$window.ShowActivated = $false
+$window.Left = -2500
+$window.Top = -2500
+$observed = $false
+$failure = ''
+$ticks = 0
+$timer = [System.Windows.Threading.DispatcherTimer]::new()
+$timer.Interval = [TimeSpan]::FromMilliseconds(75)
+$timer.Add_Tick({
+    $ticks++
+    $host = $window.FindName('AndroidInlineAppInfo')
+    if ($host.Visibility -ne [System.Windows.Visibility]::Visible -or -not $host.Content) {
+        if ($ticks -gt 100) {
+            $failure = 'App Info content was never hosted in the existing window'
+            if ($script:InlineAppInfoState) { Close-AndroidInlineAppInfo }
+        }
+        return
+    }
+    if ($observed) { return }
+    $observed = $true
+    if (@($window.OwnedWindows | Where-Object IsVisible).Count -ne 0) {
+        $failure = 'Inline App Info opened an additional visible window'
+    }
+    $body = $host.Content
+    foreach ($name in @('AppInfoLabel','AppInfoPackage','AppInfoCacheSize',
+                        'AppInfoClearCache','AppInfoSeparateWindows','AppInfoBack',
+                        'AppInfoLaunch','AppInfoUninstall','AppInfoPermissions')) {
+        if (-not [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,$name)) {
+            $failure = "Missing App Info control: $name"
+        }
+    }
+    Close-AndroidInlineAppInfo 'allapps'
+})
+$window.Show()
+try {
+    $timer.Start()
+    Show-AndroidAppInfoWindow 'com.example.inline' -Inline
+    $timer.Stop()
+    if ($failure) { throw $failure }
+    if (-not $observed) { throw 'Inline App Info was not displayed' }
+    $host = $window.FindName('AndroidInlineAppInfo')
+    if ($host.Visibility -ne [System.Windows.Visibility]::Collapsed -or $host.Content) {
+        throw 'Inline App Info leaked its content after Back'
+    }
+    if ($script:InlineAppInfoState -or $script:ResultPage -ne 'allapps') {
+        throw 'Inline App Info failed to return to the installed-apps Settings screen'
+    }
+    Write-Host 'PASS: functional App Info opens and closes inside the existing Settings window'
+} finally {
+    $timer.Stop()
+    $window.Close()
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}
