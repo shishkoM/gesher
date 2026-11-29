@@ -2033,7 +2033,11 @@ function Show-ModernConfirmDialog {
         $dialog.Add_Closed($accessCleanup)
         # Nothing runs before the dialog is shown: an error before ShowDialog leaves no
         # timer or background query behind.
-        $accessLoad = {
+        # Window-based legacy probes must be initialized before a direct Close.
+        # The inline page has no shown dialog window; its content Loaded starts the
+        # identical query instead. Literal handlers retain the active renderer scope.
+        if ($CloseOnly -and (Get-Command Show-PanelInlineAppInfo -ErrorAction SilentlyContinue)) {
+            $dialog.Content.Add_Loaded({
             if ($accessState.Closed -or $accessState.Started) { return }
             $accessState.Started = $true
             if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
@@ -2049,9 +2053,26 @@ function Show-ModernConfirmDialog {
                 return
             }
             $accessTimer.Start()
-        }.GetNewClosure()
-        $dialog.Add_Loaded($accessLoad)
-        $dialog.Content.Add_Loaded($accessLoad)
+            })
+        } else {
+            $dialog.Add_Loaded({
+            if ($accessState.Closed -or $accessState.Started) { return }
+            $accessState.Started = $true
+            if ($script:ShowingPackage -ceq $SpecialAccessPackage) {
+                $script:SettingsVisitVisible = $true
+                Send-PanelSettingsShown $script:ShowingTokens.ToArray()
+            }
+            try { $accessState.Query = Start-PanelSpecialAccess @($SpecialAccessPackage) }
+            catch {
+                Write-PanelLog "special access: $($_.Exception.Message)"
+                $switchStatus.Visibility = 'Collapsed'
+                $switchError.Text = Get-GesherText 'cp_access_unavailable'
+                $switchError.Visibility = 'Visible'
+                return
+            }
+            $accessTimer.Start()
+            })
+        }
     }
 
     $btnConfirm = $dialog.FindName('BtnConfirm')
