@@ -5,9 +5,11 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
+        WindowStyle="None"
+        AllowsTransparency="True"
         FlowDirection="{DynamicResource PanelFlowDirection}"
         FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
-        Background="#F7F8FF">
+        Background="Transparent">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Padding" Value="20,10"/>
@@ -48,7 +50,11 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Padding="28" Background="#F7F8FF">
+    <Border Padding="30" Background="#F7F8FF" CornerRadius="30" Margin="14"
+            BorderBrush="#E4E7F0" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect Color="#273246" BlurRadius="26" ShadowDepth="7" Opacity="0.24"/>
+        </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
