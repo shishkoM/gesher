@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/android-settings-ui
+      - feature/android-home-shell
     paths:
       - tools/package/gesher-panel-dashboard.xaml
       - tools/package/gesher-panel-confirm.xaml
@@ -23,6 +24,23 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Verify Android home and Settings shell structure
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $x = Get-Content -LiteralPath 'tools/package/gesher-panel-dashboard.xaml' -Raw -Encoding UTF8
+          $p = Get-Content -LiteralPath 'tools/package/gesher-control-panel.ps1' -Raw -Encoding UTF8
+          $messages = Get-Content -LiteralPath 'tools/package/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($key in @('android_home','android_settings','android_install_title','android_back')) {
+            if ($null -eq $messages.messages.PSObject.Properties[$key]) { throw "Missing Android shell translation: $key" }
+          }
+          foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidHomeInstallButton','AndroidHomeSettingsButton','AndroidSettingsPage','AndroidSettingsBack','AndroidSettingsSearch','AndroidSettingsDetail')) {
+            if ($x -notmatch ('Name="' + [regex]::Escape($name) + '"')) { throw "Missing UI element: $name" }
+          }
+          foreach ($function in @('Show-AndroidScreen','Update-AndroidHomeApps','Set-AndroidCategory')) {
+            if ($p -notmatch ('function ' + $function + '[\s{]')) { throw "Missing shell function: $function" }
+          }
+          Write-Host 'PASS Android launcher and Settings structure'
       - name: Validate PowerShell scripts and render XAML controls
         shell: powershell
         run: |
