@@ -207,9 +207,7 @@ long CancelBridgeNotification(const std::u16string& app_id, const std::u16string
 }  // namespace gesher
 
 // --- JNI exports for com.gesher.server.WindowsHost ---
-
-extern "C" {
-
+// Keep the C++ string helper outside extern "C": only JNI entrypoints use C linkage.
 namespace {
 std::u16string HeadsUpJString(JNIEnv* env, jstring text) {
   if (text == nullptr) return {};
@@ -221,6 +219,8 @@ std::u16string HeadsUpJString(JNIEnv* env, jstring text) {
   return value;
 }
 }  // namespace
+
+extern "C" {
 
 JNIEXPORT jboolean JNICALL
 Java_com_gesher_server_WindowsHost_nativeAndroidHeadsUpEnabled(
