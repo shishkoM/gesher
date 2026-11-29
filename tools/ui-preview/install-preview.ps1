@@ -58,15 +58,18 @@ if (-not $Restore) {
         throw "Invalid Gesher localization catalog. No changes were made."
     }
     $neededKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($name in @('gesher-panel-dashboard.xaml','gesher-panel-confirm.xaml','gesher-panel-message.xaml')) {
+    foreach ($name in @('gesher-panel-dashboard.xaml','gesher-panel-confirm.xaml',
+                      'gesher-panel-message.xaml','gesher-panel-appinfo.xaml')) {
         $txt = [IO.File]::ReadAllText((Join-Path $bundleDir $name), [Text.Encoding]::UTF8)
         foreach ($match in [regex]::Matches($txt, '\{DynamicResource Text_([A-Za-z0-9_]+)\}')) {
             $null = $neededKeys.Add($match.Groups[1].Value)
         }
     }
-    $panelSource = [IO.File]::ReadAllText((Join-Path $bundleDir 'gesher-control-panel.ps1'), [Text.Encoding]::UTF8)
-    foreach ($match in [regex]::Matches($panelSource, "Get-GesherText\s+['\x22]([A-Za-z0-9_]+)")) {
-        $null = $neededKeys.Add($match.Groups[1].Value)
+    foreach ($psFile in @('gesher-control-panel.ps1','gesher-android-appinfo.ps1')) {
+        $panelSource = [IO.File]::ReadAllText((Join-Path $bundleDir $psFile), [Text.Encoding]::UTF8)
+        foreach ($match in [regex]::Matches($panelSource, "Get-GesherText\s+['\x22]([A-Za-z0-9_]+)")) {
+            $null = $neededKeys.Add($match.Groups[1].Value)
+        }
     }
     $added = 0
     foreach ($key in $neededKeys) {
