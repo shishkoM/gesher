@@ -1471,6 +1471,162 @@
     "android_settings_icon_desc": {
       "en": "Open device settings",
       "he": "פתיחת הגדרות המכשיר"
+    },
+    "android_battery": {
+      "en": "Battery",
+      "he": "סוללה"
+    },
+    "android_battery_summary": {
+      "en": "Real Windows battery level and indicator",
+      "he": "מצב הסוללה האמיתי במחשב וחיווי בשורת המצב"
+    },
+    "android_battery_unknown": {
+      "en": "Battery unavailable",
+      "he": "אין נתוני סוללה זמינים"
+    },
+    "android_battery_charging": {
+      "en": "Charging",
+      "he": "בטעינה"
+    },
+    "android_battery_discharging": {
+      "en": "On battery",
+      "he": "עובד על סוללה"
+    },
+    "android_battery_no_battery": {
+      "en": "No battery detected",
+      "he": "לא זוהתה סוללה במחשב"
+    },
+    "android_battery_settings": {
+      "en": "Battery options",
+      "he": "אפשרויות סוללה"
+    },
+    "android_battery_percentage": {
+      "en": "Show battery percentage",
+      "he": "הצג אחוזי סוללה בשורת המצב"
+    },
+    "android_battery_percentage_desc": {
+      "en": "Show a number beside the real battery icon",
+      "he": "הצגת מספר לצד סמל הסוללה האמיתי"
+    },
+    "android_battery_host_note": {
+      "en": "Read from the Windows computer. Does not change Android app battery settings.",
+      "he": "הנתונים נקראים מ־Windows ואינם משנים את הגדרות צריכת הסוללה של אפליקציות Android."
+    },
+    "android_bluetooth": {
+      "en": "Bluetooth",
+      "he": "Bluetooth"
+    },
+    "android_bluetooth_summary": {
+      "en": "Connect and manage Windows Bluetooth devices",
+      "he": "חיבור וניהול התקני Bluetooth של Windows"
+    },
+    "android_bluetooth_host": {
+      "en": "Windows manages device pairing",
+      "he": "Windows מנהלת את צימוד ההתקנים"
+    },
+    "android_bluetooth_no_radio": {
+      "en": "Bluetooth adapter not detected",
+      "he": "לא זוהה מתאם Bluetooth"
+    },
+    "android_bluetooth_pair": {
+      "en": "Open Bluetooth device settings",
+      "he": "פתח הגדרות התקני Bluetooth"
+    },
+    "android_bluetooth_refresh": {
+      "en": "Refresh Bluetooth status",
+      "he": "רענון מצב Bluetooth"
+    },
+    "android_bluetooth_note": {
+      "en": "Gesher uses the host Bluetooth radio for supported Android APIs. Pair and select devices in Windows. Per-app device routing is not provided.",
+      "he": "גשר משתמש ברדיו Bluetooth של המחשב עבור ממשקי Android נתמכים. ניתן לצמד ולבחור התקנים ב־Windows; בחירת התקן נפרדת לכל אפליקציה אינה נתמכת."
+    },
+    "android_app_storage": {
+      "en": "Storage and cache",
+      "he": "אחסון ומטמון"
+    },
+    "android_app_data": {
+      "en": "App data",
+      "he": "נתוני האפליקציה"
+    },
+    "android_app_cache": {
+      "en": "Cache",
+      "he": "מטמון"
+    },
+    "android_clear_cache": {
+      "en": "Clear cache",
+      "he": "נקה מטמון"
+    },
+    "android_cache_confirm": {
+      "en": "Remove temporary cache files for this app?",
+      "he": "למחוק קובצי מטמון זמניים של האפליקציה?"
+    },
+    "android_cache_cleared": {
+      "en": "Cache was cleared",
+      "he": "המטמון נוקה"
+    },
+    "android_cache_failed": {
+      "en": "Could not clear all cache files",
+      "he": "לא ניתן למחוק את כל קובצי המטמון"
+    },
+    "android_app_permissions": {
+      "en": "Permissions and special access",
+      "he": "הרשאות וגישה מיוחדת"
+    },
+    "android_app_settings": {
+      "en": "App settings",
+      "he": "הגדרות האפליקציה"
+    },
+    "android_app_package": {
+      "en": "Package",
+      "he": "חבילה"
+    },
+    "android_app_open": {
+      "en": "Open",
+      "he": "פתיחה"
+    },
+    "android_app_uninstall": {
+      "en": "Uninstall",
+      "he": "הסרה"
+    },
+    "android_app_network": {
+      "en": "Network / proxy",
+      "he": "רשת / Proxy"
+    },
+    "android_app_inspect": {
+      "en": "View permissions",
+      "he": "הצגת הרשאות"
+    },
+    "android_app_details_note": {
+      "en": "Only operations supported by Gesher are shown.",
+      "he": "מוצגות רק פעולות שגשר תומך בהן."
+    },
+    "android_app_no_cache": {
+      "en": "No cache folder exists",
+      "he": "לא נמצאה תיקיית מטמון"
+    },
+    "android_app_cache_loading": {
+      "en": "Calculating storage…",
+      "he": "מחשב נפח אחסון…"
+    },
+    "android_app_storage_partial": {
+      "en": "Approximate size (scan limit reached)",
+      "he": "גודל משוער (מגבלת סריקה)"
+    },
+    "android_app_close": {
+      "en": "Close",
+      "he": "סגירה"
+    },
+    "android_bluetooth_available": {
+      "en": "Windows Bluetooth adapter available",
+      "he": "מתאם Bluetooth של Windows זמין"
+    },
+    "android_bluetooth_unsupported": {
+      "en": "Bluetooth availability unknown",
+      "he": "לא ניתן לקבוע את מצב ה־Bluetooth"
+    },
+    "android_wifi_unknown": {
+      "en": "Wi-Fi signal unavailable",
+      "he": "נתוני עוצמת Wi-Fi אינם זמינים"
     }
   }
 }
