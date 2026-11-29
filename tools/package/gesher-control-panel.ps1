@@ -2237,9 +2237,11 @@ function Show-AccountsDialog {
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
+        WindowStyle="None"
+        AllowsTransparency="True"
         FlowDirection="$flowDirection"
         FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
-        Background="#F7F8FF">
+        Background="Transparent">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Padding" Value="18,10"/>
@@ -2267,7 +2269,11 @@ function Show-AccountsDialog {
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Padding="28" Background="#F7F8FF">
+    <Border Padding="30" Background="#F7F8FF" CornerRadius="30" Margin="14"
+            BorderBrush="#E4E7F0" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect Color="#273246" BlurRadius="26" ShadowDepth="7" Opacity="0.24"/>
+        </Border.Effect>
         <StackPanel>
             <TextBlock Name="DialogHeading" FontSize="22" FontWeight="SemiBold" Foreground="#191C20"/>
             <TextBlock Name="DialogDesc" FontSize="12" Foreground="#74777F" TextWrapping="Wrap" Margin="0,4,0,14"/>
@@ -2601,9 +2607,11 @@ function Show-ProxyDialog([string] $pkg = '', [string] $label = $pkg) {
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
+        WindowStyle="None"
+        AllowsTransparency="True"
         FlowDirection="$flowDirection"
         FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
-        Background="#F7F8FF">
+        Background="Transparent">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Padding" Value="18,10"/>
@@ -2631,7 +2639,11 @@ function Show-ProxyDialog([string] $pkg = '', [string] $label = $pkg) {
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Padding="28" Background="#F7F8FF">
+    <Border Padding="30" Background="#F7F8FF" CornerRadius="30" Margin="14"
+            BorderBrush="#E4E7F0" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect Color="#273246" BlurRadius="26" ShadowDepth="7" Opacity="0.24"/>
+        </Border.Effect>
         <StackPanel>
             <TextBlock Name="DialogHeading" FontSize="22" FontWeight="SemiBold" Foreground="#191C20" TextWrapping="Wrap"/>
             <TextBlock Name="DialogPackage" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
