@@ -6,6 +6,7 @@ on:
       - feature/android-settings-ui
       - feature/android-home-shell
       - feature/android-preserved-navigation
+      - feature/android-app-heads-up-notifications
     paths:
       - tools/package/gesher-panel-dashboard.xaml
       - tools/package/gesher-panel-confirm.xaml
@@ -23,6 +24,13 @@ on:
       - tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
       - tests/windows/shell/AndroidInlineAppInfoChecks.ps1
       - compat/windows/host_dialog_theme.h
+      - compat/windows/android_heads_up.cc
+      - compat/windows/android_heads_up.h
+      - compat/windows/notifications.cc
+      - compat/windows/windows.cmake
+      - app/java/com/gesher/server/WindowsHost.java
+      - app/java/com/gesher/server/NotificationManagerService.java
+      - tests/windows/shell/AndroidNotificationStyleChecks.ps1
       - .github/workflows/android-settings-ui.yml
   workflow_dispatch:
 
@@ -122,6 +130,17 @@ jobs:
             if ($errors.Count -ne 0) { throw "$file PowerShell parser errors: $($errors | Out-String)" }
             Write-Host "PASS PowerShell syntax $file"
           }
+      - name: Validate Android notification styling and production contracts
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidNotificationStyleChecks.ps1
+      - name: Compile Windows native Android heads-up renderer
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /c compat\windows\android_heads_up.cc /Fo:"%TEMP%\gesher-android-heads-up.obj"
+          if errorlevel 1 exit /b 1
       - name: Verify live Windows status and safe asynchronous cache operations
         shell: powershell
         run: |
@@ -203,13 +222,20 @@ jobs:
             'tools/package/gesher-android-appinfo.ps1',
             'tools/package/gesher-android-appdata.ps1',
             'tools/package/gesher-panel-native.ps1',
+            'app/java/com/gesher/server/WindowsHost.java',
+            'app/java/com/gesher/server/NotificationManagerService.java',
+            'compat/windows/android_heads_up.h',
+            'compat/windows/android_heads_up.cc',
+            'compat/windows/notifications.cc',
+            'compat/windows/windows.cmake',
             'compat/windows/host_dialog_theme.h',
             'compat/credentials/exact_alarm_dialog.inc'
           )
           Compress-Archive -LiteralPath $source -DestinationPath artifact/gesher-android-settings-source-patch.zip -Force
           @'
           This artifact is a source-only UI patch, not an executable installer.
-          The native permission dialog header must be compiled into Gesher.
+          The native Android heads-up renderer and permission dialog header must be compiled into Gesher.
+          The UI preview alone cannot replace the native notification backend.
           It is based on the updated gesher-runtime/gesher codebase.
           No pull request has been created.
           '@ | Set-Content -LiteralPath artifact/README.txt -Encoding UTF8

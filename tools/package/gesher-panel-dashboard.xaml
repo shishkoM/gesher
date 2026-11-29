@@ -649,6 +649,26 @@
                                        FlowDirection="LeftToRight" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Grid>
                     </Button>
+                    <Button Name="SettingsNavNotifications" Style="{StaticResource AndroidDestination}" Tag="notifications">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="60"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="28"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#DCE5F8"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Width="25" Height="25" Stretch="Uniform" Fill="#385987"
+                                      Data="M12,22 C13.1,22 14,21.1 14,20 L10,20 C10,21.1 10.9,22 12,22 Z M18,16 L18,11 C18,7.8 16.3,5.4 13,4.7 L13,3.8 C13,3.25 12.55,2.8 12,2.8 C11.45,2.8 11,3.25 11,3.8 L11,4.7 C7.7,5.4 6,7.8 6,11 L6,16 L4,18 L4,19 L20,19 L20,18 Z"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
+                                <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="16" FontWeight="SemiBold" Foreground="#191C20"/>
+                                <TextBlock Text="{DynamicResource Text_android_notifications_summary}" TextWrapping="Wrap" FontSize="12" Foreground="#646974" Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="27" Foreground="#74777F"
+                                       FlowDirection="LeftToRight" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Grid>
+                    </Button>
                     <Button Name="SettingsNavBattery" Style="{StaticResource AndroidDestination}" Tag="battery">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -818,6 +838,33 @@
                 </StackPanel>
             </ScrollViewer>
             <Grid Name="AndroidSettingsDetail" Grid.Row="1" Visibility="Collapsed">
+                <ScrollViewer Name="AndroidNotificationsPage" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,16,20,22">
+                        <Border Background="#E5ECFC" CornerRadius="27" Padding="22,24" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="25" Foreground="#25354D"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{DynamicResource Text_android_notifications_explainer}" TextWrapping="Wrap"
+                                           FontSize="13" Foreground="#586679" Margin="0,12,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#EEF1F8" CornerRadius="25" Padding="17,12">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Text_android_notifications_popup_style}" FontSize="16"
+                                           Foreground="#25354D" FontWeight="SemiBold" Margin="2,6,0,10"/>
+                                <RadioButton Name="AndroidNotifyWindows" GroupName="NotifyStyle"
+                                             Content="{DynamicResource Text_android_notifications_windows}"
+                                             FontSize="15" Foreground="#25354D" MinHeight="48"/>
+                                <RadioButton Name="AndroidNotifyAndroid" GroupName="NotifyStyle"
+                                             Content="{DynamicResource Text_android_notifications_android}"
+                                             FontSize="15" Foreground="#25354D" MinHeight="48"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="{DynamicResource Text_android_notifications_note}" FontSize="12"
+                                   Foreground="#586679" TextWrapping="Wrap" Margin="12,16,12,0"/>
+                    </StackPanel>
+                </ScrollViewer>
                 <ScrollViewer Name="AndroidBatteryPage" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,20,24,20">

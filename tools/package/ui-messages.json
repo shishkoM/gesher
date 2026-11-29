@@ -1647,6 +1647,34 @@
     "android_close_window": {
       "en": "Close app window",
       "he": "סגירת חלון האפליקציה"
+    },
+    "android_notifications": {
+      "en": "Notifications",
+      "he": "התראות"
+    },
+    "android_notifications_summary": {
+      "en": "Popup style and app alerts",
+      "he": "סגנון התראות קופצות וצלילי יישומים"
+    },
+    "android_notifications_explainer": {
+      "en": "Choose how installed Android applications show their alerts on your Windows desktop.",
+      "he": "בחירת צורת ההצגה של התראות מאפליקציות Android בשולחן העבודה."
+    },
+    "android_notifications_popup_style": {
+      "en": "Popup appearance",
+      "he": "מראה ההתראות הקופצות"
+    },
+    "android_notifications_windows": {
+      "en": "Windows (default)",
+      "he": "Windows (ברירת מחדל)"
+    },
+    "android_notifications_android": {
+      "en": "Android-style heads-up cards",
+      "he": "כרטיסיות קופצות בסגנון Android"
+    },
+    "android_notifications_note": {
+      "en": "The original notifications remain in Windows Notification Center. Application permissions, priority, sounds, actions and cancellation remain unchanged. This display option requires a Gesher runtime build containing the native heads-up renderer.",
+      "he": "ההתראות ממשיכות להישמר במרכז ההתראות של Windows. הרשאות, עדיפות, צלילים, פעולות וביטול נשארים ללא שינוי. אפשרות זו דורשת גרסת Gesher הכוללת את רכיב ההתראות החדש."
     }
   }
 }

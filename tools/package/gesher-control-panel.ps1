@@ -2864,6 +2864,7 @@ $script:AndroidRoutes = @(
     @{ Key='device'; Id='Device'; Label='android_device'; Match='runtime device start stop מכשיר הפעלה' },
     @{ Key='apps'; Id='Apps'; Label='android_all_apps'; Match='applications apps permissions אפליקציות הרשאות' },
     @{ Key='battery'; Id='Battery'; Label='android_battery'; Match='battery power percent charging סוללה טעינה אחוזים' },
+    @{ Key='notifications'; Id='Notifications'; Label='android_notifications'; Match='notification popup alerts heads up התראות קופצות הודעות' },
     @{ Key='bluetooth'; Id='Bluetooth'; Label='android_bluetooth'; Match='bluetooth paired wireless radio בלוטוס התקנים צימוד' },
     @{ Key='google'; Id='Google'; Label='android_google'; Match='microg google accounts גוגל חשבונות' },
     @{ Key='store'; Id='Store'; Label='android_store'; Match='aurora store חנות' },
@@ -3034,7 +3035,7 @@ function Set-AndroidCategory([string] $page) {
 }
 
 function Show-AndroidScreen([string] $page) {
-    if ($page -notin @('home','settings','device','apps','allapps','battery','bluetooth','google','store','camera','updates','about','recents')) {
+    if ($page -notin @('home','settings','device','apps','allapps','battery','notifications','bluetooth','google','store','camera','updates','about','recents')) {
         throw "Invalid Android Settings destination: $page"
     }
     if ($script:InlineAppInfoState) {
@@ -3054,8 +3055,9 @@ function Show-AndroidScreen([string] $page) {
     $detailHost.Visibility = if ($page -notin @('home','settings')) { 'Visible' } else { 'Collapsed' }
     $appsOverview.Visibility = if ($page -eq 'apps') { 'Visible' } else { 'Collapsed' }
     $window.FindName('AndroidBatteryPage').Visibility = if ($page -eq 'battery') { 'Visible' } else { 'Collapsed' }
+    $window.FindName('AndroidNotificationsPage').Visibility = if ($page -eq 'notifications') { 'Visible' } else { 'Collapsed' }
     $window.FindName('AndroidBluetoothPage').Visibility = if ($page -eq 'bluetooth') { 'Visible' } else { 'Collapsed' }
-    $panelScroll.Visibility = if ($page -notin @('home','settings','apps','battery','bluetooth')) { 'Visible' } else { 'Collapsed' }
+    $panelScroll.Visibility = if ($page -notin @('home','settings','apps','battery','notifications','bluetooth')) { 'Visible' } else { 'Collapsed' }
 
     if ($page -eq 'home') {
         Update-AndroidHomeApps
@@ -3070,8 +3072,8 @@ function Show-AndroidScreen([string] $page) {
     } elseif ($page -eq 'allapps') {
         $pageTitle.Text = Get-GesherText 'android_see_all_apps'
         Set-AndroidCategory 'apps'
-    } elseif ($page -in @('battery','bluetooth')) {
-        $key = if ($page -eq 'battery') { 'android_battery' } else { 'android_bluetooth' }
+    } elseif ($page -in @('battery','notifications','bluetooth')) {
+        $key = if ($page -eq 'battery') { 'android_battery' } elseif ($page -eq 'notifications') { 'android_notifications' } else { 'android_bluetooth' }
         $pageTitle.Text = Get-GesherText $key
         Update-AndroidHostIndicators -Force
     } else {
@@ -3154,6 +3156,31 @@ foreach ($route in $script:AndroidRoutes) {
 }
 $homeSearch.Add_TextChanged({ Update-AndroidHomeApps })
 $settingsSearch.Add_TextChanged({ Update-AndroidSettingsSearch })
+# The native renderer and Settings both read HKCU (one desktop-user preference).
+# Do not rewrite Android's channel importance, posting permissions or histories.
+$notifyKey = 'Software\Gesher\Notifications'
+$notifyWindows = $window.FindName('AndroidNotifyWindows')
+$notifyAndroid = $window.FindName('AndroidNotifyAndroid')
+$script:LoadingNotifyChoice = $true
+try {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($notifyKey)
+    $mode = if ($key) { [int]$key.GetValue('PopupStyle', 0) } else { 0 }
+    if ($key) { $key.Dispose() }
+    $notifyAndroid.IsChecked = ($mode -eq 1)
+    $notifyWindows.IsChecked = ($mode -ne 1)
+} finally { $script:LoadingNotifyChoice = $false }
+$saveNotifyChoice = {
+    if ($script:LoadingNotifyChoice) { return }
+    try {
+        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($notifyKey)
+        try { $key.SetValue('PopupStyle', [int]$(if ($notifyAndroid.IsChecked) { 1 } else { 0 }),
+                             [Microsoft.Win32.RegistryValueKind]::DWord) }
+        finally { $key.Dispose() }
+    } catch { Write-PanelLog "Android notification style: $($_.Exception.Message)" }
+}
+$notifyWindows.Add_Checked($saveNotifyChoice)
+$notifyAndroid.Add_Checked($saveNotifyChoice)
+
 $batteryPercentSwitch = $window.FindName('AndroidShowBatteryPercentage')
 $batteryPercentSwitch.IsChecked = [bool]$script:AndroidHostPrefs.ShowBatteryPercent
 $batteryPercentSwitch.Add_Checked({
