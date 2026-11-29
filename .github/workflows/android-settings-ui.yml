@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   validate-and-package:
@@ -82,6 +82,17 @@ jobs:
               if (-not ($window -is [System.Windows.Window])) { throw "$name did not load as a Window" }
               if ($name -eq 'dashboard') {
                 if ($window.Width -gt 500 -or $window.Width -lt 360) { throw 'Android launcher no longer uses phone width' }
+                if ($window.FindName('AndroidSettingsBack').Visibility -ne 'Collapsed') { throw 'Settings retains a duplicate back arrow' }
+                $square = $window.FindName('AndroidNavRecents').Content
+                if (-not ($square -is [System.Windows.Shapes.Path]) -or
+                    -not ($square.Fill -is [System.Windows.Media.SolidColorBrush]) -or
+                    $square.Fill.Color.A -ne 255) { throw 'Recent apps square is not filled' }
+                foreach ($nav in @('AndroidNavBack','AndroidGestureHome','AndroidNavRecents')) {
+                  $button = $window.FindName($nav)
+                  if ($null -ne $button.FocusVisualStyle -or $null -eq $button.Template) {
+                    throw "Navigation focus chrome still enabled: $nav"
+                  }
+                }
                 foreach ($control in @('AndroidHomeApps','AndroidHomeSearch','AndroidAppsOverview','AndroidAppsInstall',
                     'AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards','AndroidNavBack','AndroidNavRecents','AndroidRecentAppsPage','AndroidRecentWindows','AndroidInlineAppInfo','AndroidBatteryFill')) {
                   if ($null -eq $window.FindName($control)) { throw "Missing $control" }
@@ -91,6 +102,7 @@ jobs:
                   if ($null -eq $window.FindName($control)) { throw "Missing $control" }
                 }
               } elseif ($name -eq 'appinfo') {
+                if ($window.FindName('AppInfoBack').Visibility -ne 'Collapsed') { throw 'App Info retains a duplicate back arrow' }
                 foreach ($control in @('AppInfoIcon','AppInfoLabel','AppInfoBack','AppInfoClearCache',
                     'AppInfoDataSize','AppInfoCacheSize','AppInfoPermissions','AppInfoProxy',
                     'AppInfoUninstall','AppInfoLaunch')) {
@@ -316,6 +328,32 @@ jobs:
             throw 'Restoration did not preserve the original Gesher view loader'
           }
           Write-Host 'PASS: missing dynamic battery/Bluetooth texts repaired on install and reinstall; original catalog restored byte-for-byte.'
+      # Artifacts wrap their included ZIP in a second ZIP. The release holds the
+      # tested, actual ZIP as a directly downloadable file, once per successful run.
+      - name: Publish direct preview ZIP as GitHub Release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'android-ui-build-${{ github.run_id }}-${{ github.run_attempt }}'
+          $asset = 'gesher-android-settings-preview.zip'
+          if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
+            throw 'Tested preview ZIP missing; refusing to publish'
+          }
+          gh release create $tag $asset --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "Gesher Android UI build $env:GITHUB_RUN_NUMBER" --notes "Reversible Android UI preview. Extract and run Install-Preview.cmd. To revert, run Restore-Original.cmd. Commit: $env:GITHUB_SHA." --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the direct ZIP asset failed' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify uploaded ZIP' }
+          $published = @($release.assets | Where-Object { $_.name -eq $asset })
+          if ($published.Count -ne 1 -or $published[0].size -le 0) {
+            throw 'Direct ZIP asset was not uploaded'
+          }
+          $url = [string]$published[0].browser_download_url
+          if (-not $url.EndsWith('/' + $asset)) { throw "Unexpected URL: $url" }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '### Direct preview ZIP (not nested)'
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "[$asset]($url)"
+          Write-Host "DIRECT_ZIP=$url"
       - uses: actions/upload-artifact@v4
         with:
           name: gesher-android-settings-preview

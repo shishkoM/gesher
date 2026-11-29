@@ -267,6 +267,32 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Shared bottom-navigation template: no Windows keyboard-focus oval. -->
+        <Style x:Key="AndroidNavigationButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="MinHeight" Value="46"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TouchArea" CornerRadius="18" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TouchArea" Property="Background" Value="#E6EDF8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TouchArea" Property="Background" Value="#D4E0F2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="AndroidLauncherTile" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -546,14 +572,16 @@
         <Grid Name="AndroidSettingsPage" Grid.Row="1" Background="#F8F8FF" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Grid Grid.Row="0" Margin="12,12,16,8">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="56"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="0"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <!-- The bottom system Back key replaces the duplicate header arrow. -->
                 <Button Name="AndroidSettingsBack" Grid.Column="0" Content="&#x2190;" FontSize="24"
-                        Width="48" Height="48" MinHeight="48" Padding="0" Background="Transparent"
+                        Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"
+                        Width="0" Height="0" MinHeight="0" Padding="0" Background="Transparent"
                         BorderThickness="0" FlowDirection="LeftToRight"
                         AutomationProperties.Name="{DynamicResource Text_android_back}"/>
                 <TextBlock Name="AndroidSettingsPageTitle" Grid.Column="1"
                            Text="{DynamicResource Text_android_settings}" FontWeight="SemiBold"
-                           FontSize="29" Foreground="#222633" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                           FontSize="29" Foreground="#222633" VerticalAlignment="Center" Margin="12,0,0,0"/>
             </Grid>
             <ScrollViewer Name="AndroidSettingsCategories" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
@@ -1257,26 +1285,25 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Button Name="AndroidNavBack" Grid.Column="0" Background="Transparent"
+                <Button Name="AndroidNavBack" Style="{StaticResource AndroidNavigationButton}" Grid.Column="0" Background="Transparent"
                         BorderThickness="0" Padding="6" MinHeight="46"
                         ToolTip="{DynamicResource Text_android_back}"
                         AutomationProperties.Name="{DynamicResource Text_android_back}">
                     <Path Data="M16,2 L4,10 L16,18 Z" Fill="#3B526F"
                           Width="18" Height="18" Stretch="Uniform"/>
                 </Button>
-                <Button Name="AndroidGestureHome" Grid.Column="1" Background="Transparent"
+                <Button Name="AndroidGestureHome" Style="{StaticResource AndroidNavigationButton}" Grid.Column="1" Background="Transparent"
                         BorderThickness="0" Padding="6" MinHeight="46"
                         ToolTip="{DynamicResource Text_android_home}"
                         AutomationProperties.Name="{DynamicResource Text_android_home}">
                     <Ellipse Width="17" Height="17" Fill="#3B526F"/>
                 </Button>
-                <Button Name="AndroidNavRecents" Grid.Column="2" Background="Transparent"
+                <Button Name="AndroidNavRecents" Style="{StaticResource AndroidNavigationButton}" Grid.Column="2" Background="Transparent"
                         BorderThickness="0" Padding="6" MinHeight="46"
                         ToolTip="{DynamicResource Text_android_recents}"
                         AutomationProperties.Name="{DynamicResource Text_android_recents}">
-                    <Path Data="M3,3 L17,3 L17,17 L3,17 Z" Fill="Transparent"
-                          Stroke="#3B526F" StrokeThickness="2" StrokeLineJoin="Round"
-                          Width="18" Height="18" Stretch="Uniform"/>
+                    <Path Data="M2,2 L18,2 L18,18 L2,18 Z" Fill="#3B526F"
+                          StrokeThickness="0" Width="17" Height="17" Stretch="Uniform"/>
                 </Button>
             </Grid>
         </Border>

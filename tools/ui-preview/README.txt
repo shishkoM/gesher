@@ -63,3 +63,6 @@ prototype. Existing wallpaper, Settings categories, Wi-Fi and battery glyphs,
 search, translations and functional app management are retained. New bottom
 Android Back/Home/Recents controls, safely closed real Gesher app windows,
 and the existing App Info view embedded into Settings are added on top.
+
+Direct ZIP: successful builds publish gesher-android-settings-preview.zip as a
+single GitHub Release asset, with its direct download URL in the build summary.
