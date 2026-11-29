@@ -2847,6 +2847,7 @@ function Set-AndroidCategory([string] $page) {
     $rows[0].Height = if ($page -eq 'device') { [System.Windows.GridLength]::Auto } else { $zero }
     $rows[1].Height = if ($page -in @('google','store','camera','updates')) { $star } else { $zero }
     $rows[2].Height = $zero
+    $rows[3].MinHeight = if ($page -eq 'apps') { 230 } else { 0 }
     $rows[3].Height = if ($page -eq 'apps') { $star } else { $zero }
     $rows[4].Height = if ($page -eq 'about') { [System.Windows.GridLength]::Auto } else { $zero }
     $upperCardsRow.MaxHeight = [double]::PositiveInfinity
@@ -2934,6 +2935,9 @@ $window.Add_PreviewKeyDown({
 Update-AndroidHomeApps
 Update-AndroidClock
 Show-AndroidScreen 'home'
+$script:LiveTimer.Add_Tick({
+    if ($script:AndroidPage -eq 'home') { Update-AndroidClock }
+})
 
 # Initial load
 Refresh-Dashboard
