@@ -39,8 +39,8 @@ $timer = [System.Windows.Threading.DispatcherTimer]::new()
 $timer.Interval = [TimeSpan]::FromMilliseconds(75)
 $timer.Add_Tick({
     $ticks++
-    $host = $window.FindName('AndroidInlineAppInfo')
-    if ($host.Visibility -ne [System.Windows.Visibility]::Visible -or -not $host.Content) {
+    $inlineHost = $window.FindName('AndroidInlineAppInfo')
+    if ($inlineHost.Visibility -ne [System.Windows.Visibility]::Visible -or -not $inlineHost.Content) {
         if ($ticks -gt 100) {
             $failure = 'App Info content was never hosted in the existing window'
             if ($script:InlineAppInfoState) { Close-AndroidInlineAppInfo }
@@ -52,7 +52,7 @@ $timer.Add_Tick({
     if (@($window.OwnedWindows | Where-Object IsVisible).Count -ne 0) {
         $failure = 'Inline App Info opened an additional visible window'
     }
-    $body = $host.Content
+    $body = $inlineHost.Content
     foreach ($name in @('AppInfoLabel','AppInfoPackage','AppInfoCacheSize',
                         'AppInfoClearCache','AppInfoSeparateWindows','AppInfoBack',
                         'AppInfoLaunch','AppInfoUninstall','AppInfoPermissions')) {
@@ -69,8 +69,8 @@ try {
     $timer.Stop()
     if ($failure) { throw $failure }
     if (-not $observed) { throw 'Inline App Info was not displayed' }
-    $host = $window.FindName('AndroidInlineAppInfo')
-    if ($host.Visibility -ne [System.Windows.Visibility]::Collapsed -or $host.Content) {
+    $inlineHost = $window.FindName('AndroidInlineAppInfo')
+    if ($inlineHost.Visibility -ne [System.Windows.Visibility]::Collapsed -or $inlineHost.Content) {
         throw 'Inline App Info leaked its content after Back'
     }
     if ($script:InlineAppInfoState -or $script:ResultPage -ne 'allapps') {
