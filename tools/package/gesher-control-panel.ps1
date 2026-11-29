@@ -2830,6 +2830,7 @@ $window.Add_Closing({
 })
 $window.Add_Closed({
     $script:ActionState.Closed = $true
+    if ($script:InlineAppInfoState) { $script:InlineAppInfoState.Frame.Continue = $false }
     Close-PanelUpdates
     $script:LiveTimer.Stop()
     # Free the single-panel name now, not after the update worker drains: a start right
