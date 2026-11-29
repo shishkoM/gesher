@@ -93,11 +93,12 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
     })
     $info.FindName('AppInfoPermissions').Add_Click({
         if ($script:IsBusy) { return }
-        Show-AppInfoDialog $pkg -FromList -OwnerWindow $info
+        $dialogOwner = if ($Inline) { $window } else { $info }
+        Show-AppInfoDialog $pkg -FromList -OwnerWindow $dialogOwner
     })
     $clearButton.Add_Click({
         if ($null -ne $clear -or $script:IsBusy) { return }
-        $confirm = Show-ModernConfirmDialog -Title (Get-GesherText 'android_clear_cache') -Message (Get-GesherText 'android_cache_confirm') -ConfirmText (Get-GesherText 'android_clear_cache') -CancelText (Get-GesherText 'android_cancel') -OwnerWindow $info
+        $confirm = Show-ModernConfirmDialog -Title (Get-GesherText 'android_clear_cache') -Message (Get-GesherText 'android_cache_confirm') -ConfirmText (Get-GesherText 'android_clear_cache') -CancelText (Get-GesherText 'android_cancel') -OwnerWindow $(if ($Inline) { $window } else { $info })
         if (-not $confirm) { return }
         $clearButton.IsEnabled = $false
         $resultText.Text = Get-GesherText 'android_app_cache_loading'
