@@ -32,32 +32,32 @@ $window.ShowInTaskbar = $false
 $window.ShowActivated = $false
 $window.Left = -2500
 $window.Top = -2500
-$observed = $false
-$failure = ''
-$ticks = 0
+$script:Observed = $false
+$script:Failure = ''
+$script:Ticks = 0
 $timer = [System.Windows.Threading.DispatcherTimer]::new()
 $timer.Interval = [TimeSpan]::FromMilliseconds(75)
 $timer.Add_Tick({
-    $ticks++
+    $script:Ticks++
     $inlineHost = $window.FindName('AndroidInlineAppInfo')
     if ($inlineHost.Visibility -ne [System.Windows.Visibility]::Visible -or -not $inlineHost.Content) {
-        if ($ticks -gt 100) {
-            $failure = 'App Info content was never hosted in the existing window'
+        if ($script:Ticks -gt 100) {
+            $script:Failure = 'App Info content was never hosted in the existing window'
             if ($script:InlineAppInfoState) { Close-AndroidInlineAppInfo }
         }
         return
     }
-    if ($observed) { return }
-    $observed = $true
+    if ($script:Observed) { return }
+    $script:Observed = $true
     if (@($window.OwnedWindows | Where-Object IsVisible).Count -ne 0) {
-        $failure = 'Inline App Info opened an additional visible window'
+        $script:Failure = 'Inline App Info opened an additional visible window'
     }
     $body = $inlineHost.Content
     foreach ($name in @('AppInfoLabel','AppInfoPackage','AppInfoCacheSize',
                         'AppInfoClearCache','AppInfoSeparateWindows','AppInfoBack',
                         'AppInfoLaunch','AppInfoUninstall','AppInfoPermissions')) {
         if (-not [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,$name)) {
-            $failure = "Missing App Info control: $name"
+            $script:Failure = "Missing App Info control: $name"
         }
     }
     Close-AndroidInlineAppInfo 'allapps'
@@ -67,8 +67,8 @@ try {
     $timer.Start()
     Show-AndroidAppInfoWindow 'com.example.inline' -Inline
     $timer.Stop()
-    if ($failure) { throw $failure }
-    if (-not $observed) { throw 'Inline App Info was not displayed' }
+    if ($script:Failure) { throw $script:Failure }
+    if (-not $script:Observed) { throw 'Inline App Info was not displayed' }
     $inlineHost = $window.FindName('AndroidInlineAppInfo')
     if ($inlineHost.Visibility -ne [System.Windows.Visibility]::Collapsed -or $inlineHost.Content) {
         throw 'Inline App Info leaked its content after Back'
