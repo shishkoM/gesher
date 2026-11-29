@@ -685,7 +685,6 @@ $script:AppSearchView = @{
 }
 
 function Update-PanelWindowLayout {
-    # The Android shell provides its own pages; do not impose dashboard split sizes.
     if ($script:AndroidPage -and $script:AndroidPage -ne 'legacy') { return }
     # A short or scaled display can scroll the complete dashboard. Its app list
     # keeps a useful viewport rather than being squeezed behind the update and camera cards.
@@ -2817,12 +2816,12 @@ function Update-AndroidHomeApps {
 
 function Update-AndroidClock {
     $now = [DateTime]::Now
-    $window.FindName('AndroidHomeClock').Text = $now.ToString('HH:mm')
-    $window.FindName('AndroidSystemTime').Text = $now.ToString('HH:mm')
+    ($window.FindName('AndroidHomeClock')).Text = $now.ToString('HH:mm')
+    ($window.FindName('AndroidSystemTime')).Text = $now.ToString('HH:mm')
     $culture = if ($isHe) { [Globalization.CultureInfo]::GetCultureInfo('he-IL') } else {
         [Globalization.CultureInfo]::GetCultureInfo('en-US')
     }
-    $window.FindName('AndroidHomeDate').Text = $now.ToString('dddd, d MMMM', $culture)
+    ($window.FindName('AndroidHomeDate')).Text = $now.ToString('dddd, d MMMM', $culture)
 }
 
 function Set-AndroidCategory([string] $page) {
@@ -2896,33 +2895,19 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         $button = $e.OriginalSource -as [System.Windows.Controls.Button]
         if (-not $button -or -not $button.Tag) { return }
         $pkg = [string]$button.Tag
-        if ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+
-$script:LiveTimer.Start()
-try { $window.ShowDialog() | Out-Null }
-finally {
-    $script:LiveTimer.Stop()
-    Complete-PanelVisitReportsOnExit
-    Close-PanelMetadata
-    Close-PanelUpdates
-    # The window is already closed. Drain the cooperatively cancelled, bounded
-    # request here so the worker can delete partial files before its runspace ends.
-    # EndInvoke is never allowed to wait on the live WPF dispatcher.
-    Complete-PanelUpdateWorker -Wait
-    if ($script:UpdateState.Installer) { $script:UpdateState.Installer.Dispose() }
-}
-) {
+        if ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') {
             & $script:OnAppLaunch $pkg
             $e.Handled = $true
         }
     })
-$window.FindName('AndroidHomeSettingsButton').Add_Click({ Show-AndroidScreen 'settings' })
-$window.FindName('AndroidHomeAppsButton').Add_Click({ Show-AndroidScreen 'apps' })
-$window.FindName('AndroidSettingsBack').Add_Click({
+($window.FindName('AndroidHomeSettingsButton')).Add_Click({ Show-AndroidScreen 'settings' })
+($window.FindName('AndroidHomeAppsButton')).Add_Click({ Show-AndroidScreen 'apps' })
+($window.FindName('AndroidSettingsBack')).Add_Click({
     if ($script:AndroidPage -eq 'settings') { Show-AndroidScreen 'home' }
     else { Show-AndroidScreen 'settings' }
 })
 foreach ($route in $script:AndroidRoutes) {
-    $window.FindName("SettingsNav$($route.Id)").Add_Click({
+    ($window.FindName("SettingsNav$($route.Id)")).Add_Click({
         param($sender,$e)
         Show-AndroidScreen ([string]$sender.Tag)
     })
@@ -2936,7 +2921,7 @@ $window.Add_PreviewKeyDown({
     else { Show-AndroidScreen 'settings' }
     $e.Handled = $true
 })
-$window.FindName('AndroidHomeInstallButton').Add_Click({
+($window.FindName('AndroidHomeInstallButton')).Add_Click({
     if ($script:IsBusy) { return }
     $chooser = [Microsoft.Win32.OpenFileDialog]::new()
     $chooser.Filter = 'Android Packages (*.apk;*.apks;*.xapk;*.apkm;*.apk+)|*.apk;*.apks;*.xapk;*.apkm;*.apk+'
