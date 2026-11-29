@@ -2973,64 +2973,7 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         if ($pkg -eq '__gesher_settings__') {
             Show-AndroidScreen 'settings'
             $e.Handled = $true
-        } elseif ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+) {
-            & $script:OnAppLaunch $pkg
-            $e.Handled = $true
-        }
-    })
-($window.FindName('AndroidGestureHome')).Add_Click({ Show-AndroidScreen 'home' })
-($window.FindName('AndroidSettingsBack')).Add_Click({ Go-AndroidBack })
-($window.FindName('AndroidAppsSeeAll')).Add_Click({ Show-AndroidScreen 'allapps' })
-($window.FindName('AndroidAppsInstall')).Add_Click({
-    if (-not $script:IsBusy) {
-        $btnInstallApk.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-            [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-    }
-})
-($window.FindName('AndroidAppsNetwork')).Add_Click({
-    if (-not $script:IsBusy) {
-        $btnProxyAll.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-            [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-    }
-})
-foreach ($route in $script:AndroidRoutes) {
-    ($window.FindName("SettingsNav$($route.Id)")).Add_Click({
-        param($sender,$e)
-        Show-AndroidScreen ([string]$sender.Tag)
-    })
-}
-$homeSearch.Add_TextChanged({ Update-AndroidHomeApps })
-$settingsSearch.Add_TextChanged({ Update-AndroidSettingsSearch })
-$window.Add_PreviewKeyDown({
-    param($sender,$e)
-    if ($e.Key -ne [System.Windows.Input.Key]::Escape -or $script:AndroidPage -eq 'home') { return }
-    if ([System.Windows.Input.Keyboard]::FocusedElement -is [System.Windows.Controls.TextBox]) { return }
-    Go-AndroidBack
-    $e.Handled = $true
-})
-Update-AndroidHomeApps
-Update-AndroidClock
-Show-AndroidScreen 'home'
-$script:LiveTimer.Add_Tick({
-    if ($script:AndroidPage -eq 'home') { Update-AndroidClock }
-})
-
-# Initial load
-Refresh-Dashboard
-$script:LiveTimer.Start()
-try { $window.ShowDialog() | Out-Null }
-finally {
-    $script:LiveTimer.Stop()
-    Complete-PanelVisitReportsOnExit
-    Close-PanelMetadata
-    Close-PanelUpdates
-    # The window is already closed. Drain the cooperatively cancelled, bounded
-    # request here so the worker can delete partial files before its runspace ends.
-    # EndInvoke is never allowed to wait on the live WPF dispatcher.
-    Complete-PanelUpdateWorker -Wait
-    if ($script:UpdateState.Installer) { $script:UpdateState.Installer.Dispose() }
-}
-) {
+        } elseif ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') {
             & $script:OnAppLaunch $pkg
             $e.Handled = $true
         }
