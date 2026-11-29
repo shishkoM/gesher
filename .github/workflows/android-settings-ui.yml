@@ -10,6 +10,7 @@ on:
       - tools/package/gesher-panel-message.xaml
       - tools/package/gesher-control-panel.ps1
       - tools/package/gesher-panel-view.ps1
+      - tools/ui-preview/**
       - compat/windows/host_dialog_theme.h
       - .github/workflows/android-settings-ui.yml
   workflow_dispatch:
@@ -96,6 +97,30 @@ jobs:
           It is based on the updated gesher-runtime/gesher codebase.
           No pull request has been created.
           '@ | Set-Content -LiteralPath artifact/README.txt -Encoding UTF8
+      - name: Package reversible UI preview for an existing Gesher installation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = 'preview'
+          New-Item -ItemType Directory -Path $target -Force | Out-Null
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
+            Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
+          }
+          foreach ($file in @('install-preview.ps1','Install-Preview.cmd','Restore-Original.cmd','README.txt')) {
+            Copy-Item -LiteralPath "tools/ui-preview/$file" -Destination "$target/$file" -ErrorAction Stop
+          }
+          foreach ($file in @('install-preview.ps1')) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path "preview/$file"), [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw "Preview installer parser errors: $($errors | Out-String)" }
+          }
+          Compress-Archive -LiteralPath (Get-ChildItem $target -File | ForEach-Object FullName) -DestinationPath gesher-android-settings-preview.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gesher-android-settings-preview
+          path: gesher-android-settings-preview.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: gesher-android-settings-source-patch
