@@ -65,6 +65,33 @@ try {
         if ($script:AppInfoWindowError) { throw $script:AppInfoWindowError }
     }
     Write-Host 'PASS: real App Info windows opened and closed for launchable and background packages'
+
+    # Fault isolation: a malformed or corrupt app record must not terminate the
+    # Windows Control Center if its App Info view throws inside a routed click.
+    $panelSource = [IO.File]::ReadAllText((Join-Path $here 'gesher-control-panel.ps1'))
+    $parseTokens = $null; $parseErrors = $null
+    $panelAst = [Management.Automation.Language.Parser]::ParseInput($panelSource,[ref]$parseTokens,[ref]$parseErrors)
+    $safeFunction = $panelAst.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Invoke-PanelAppInfoSafely'
+    },$true) | Select-Object -First 1
+    if (-not $safeFunction) { throw 'App Info crash guard function is missing' }
+    . ([scriptblock]::Create($safeFunction.Extent.Text))
+    $script:ShowingAppInfo = $false
+    $script:LoggedAppInfoErrors = [Collections.Generic.List[string]]::new()
+    $script:DisplayedAppInfoErrors = [Collections.Generic.List[string]]::new()
+    function Write-PanelLog([string]$message) { $script:LoggedAppInfoErrors.Add($message) }
+    function Show-ModernMessageDialog { param([string]$Title,[string]$Message,[bool]$IsError) $script:DisplayedAppInfoErrors.Add($Message) }
+    function Show-AndroidAppInfoWindow([string]$package) {
+        throw ('Simulated corrupt app icon for ' + $package)
+    }
+    Invoke-PanelAppInfoSafely 'com.example.one'
+    if ($script:ShowingAppInfo -or $script:LoggedAppInfoErrors.Count -ne 1 -or
+        $script:DisplayedAppInfoErrors.Count -ne 1) {
+        throw 'App Info fault was not caught, logged and shown without closing the panel'
+    }
+    Write-Host 'PASS: app-specific App Info exceptions do not terminate Gesher Control Center'
 } finally {
     $script:AutoCloseTick.Stop()
     $window.Close()
