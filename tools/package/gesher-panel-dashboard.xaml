@@ -879,20 +879,21 @@
                                                           ToolTip="{DynamicResource Text_cp_separate_windows_tip}"
                                                           IsChecked="{Binding SeparateWindows, Mode=OneWay}"
                                                           Tag="{Binding Package}" Margin="0,0,0,12"/>
-                                                <WrapPanel>
-                                                    <Button Content="{DynamicResource Text_cp_btn_proxy}"
-                                                            ToolTip="{DynamicResource Text_cp_btn_proxy_tip}"
-                                                            Tag="{Binding Package}" Margin="0,0,8,8"/>
-                                                    <Button Style="{StaticResource PrimaryButton}"
+                                                <StackPanel>
+                                                    <Button Style="{StaticResource AndroidActionRow}"
                                                             Content="{DynamicResource Text_cp_btn_launch}"
-                                                            Tag="{Binding Package}" Visibility="{Binding LaunchVisibility}"
-                                                            Margin="0,0,8,8"/>
-                                                    <Button Content="{DynamicResource Text_cp_btn_app_info}"
-                                                            Tag="{Binding Package}" Margin="0,0,8,8"/>
-                                                    <Button Style="{StaticResource DangerButton}"
+                                                            Tag="{Binding Package}" Visibility="{Binding LaunchVisibility}"/>
+                                                    <Button Style="{StaticResource AndroidActionRow}"
+                                                            Content="{DynamicResource Text_cp_btn_app_info}"
+                                                            Tag="{Binding Package}"/>
+                                                    <Button Style="{StaticResource AndroidActionRow}"
+                                                            Content="{DynamicResource Text_cp_btn_proxy}"
+                                                            ToolTip="{DynamicResource Text_cp_btn_proxy_tip}"
+                                                            Tag="{Binding Package}"/>
+                                                    <Button Style="{StaticResource AndroidActionRow}" Foreground="#BA1A1A"
                                                             Content="{DynamicResource Text_cp_btn_uninstall}"
-                                                            Tag="{Binding Package}" Margin="0,0,8,8"/>
-                                                </WrapPanel>
+                                                            Tag="{Binding Package}"/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                     </Expander.Content>
