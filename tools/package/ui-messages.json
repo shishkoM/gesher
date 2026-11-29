@@ -1385,8 +1385,8 @@
       "he": "פתיחה"
     },
     "android_no_apps": {
-      "en": "No installed apps yet. Choose Install app.",
-      "he": "אין אפליקציות מותקנות. אפשר לבחור התקנת אפליקציה."
+      "en": "No other apps installed",
+      "he": "אין אפליקציות נוספות מותקנות"
     },
     "android_install_title": {
       "en": "Install this Android package?",
@@ -1439,6 +1439,38 @@
     "android_app_shortcuts": {
       "en": "Apps",
       "he": "אפליקציות"
+    },
+    "android_search_apps": {
+      "en": "Search apps",
+      "he": "חיפוש אפליקציות"
+    },
+    "android_apps_manage": {
+      "en": "App management",
+      "he": "ניהול אפליקציות"
+    },
+    "android_see_all_apps": {
+      "en": "See all apps",
+      "he": "הצגת כל האפליקציות"
+    },
+    "android_install_summary": {
+      "en": "Choose an APK or Android package to install",
+      "he": "בחירת קובץ APK או חבילת התקנה של Android"
+    },
+    "android_apps_more": {
+      "en": "Advanced",
+      "he": "אפשרויות נוספות"
+    },
+    "android_network_summary": {
+      "en": "Network settings for installed apps",
+      "he": "הגדרות רשת של אפליקציות מותקנות"
+    },
+    "android_apps_count_suffix": {
+      "en": "installed apps",
+      "he": "אפליקציות מותקנות"
+    },
+    "android_settings_icon_desc": {
+      "en": "Open device settings",
+      "he": "פתיחת הגדרות המכשיר"
     }
   }
 }
