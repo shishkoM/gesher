@@ -79,12 +79,19 @@ if ($Restore) {
     if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) {
         throw "No completed Android Settings preview backup found at $backupDir. Nothing changed."
     }
-    foreach ($name in $files) {
+    foreach ($name in $panelFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $backupDir $name) -PathType Leaf)) {
             throw "Backup is incomplete: $name. Nothing changed."
         }
     }
-    foreach ($name in $files) {
+    # Backward compatible with backups created by the original four-file preview.
+    # Such installations did not modify ui-messages.json, so there is no
+    # catalog backup to restore unless the updated preview supplied one.
+    $restoreFiles = @($panelFiles)
+    if (Test-Path -LiteralPath (Join-Path $backupDir $catalogFile) -PathType Leaf) {
+        $restoreFiles += $catalogFile
+    }
+    foreach ($name in $restoreFiles) {
         Copy-Item -LiteralPath (Join-Path $backupDir $name) -Destination (Join-Path $GesherDir $name) -Force
     }
     Remove-Item -LiteralPath $backupDir -Recurse -Force
