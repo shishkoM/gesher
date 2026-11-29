@@ -1303,6 +1303,142 @@
     "cp_remove_account_failed": {
       "en": "Could not remove account {0}.",
       "he": "לא ניתן להסיר את החשבון {0}."
+    },
+    "android_home": {
+      "en": "Home",
+      "he": "מסך הבית"
+    },
+    "android_settings": {
+      "en": "Settings",
+      "he": "הגדרות"
+    },
+    "android_all_apps": {
+      "en": "Apps",
+      "he": "אפליקציות"
+    },
+    "android_install": {
+      "en": "Install app",
+      "he": "התקנת אפליקציה"
+    },
+    "android_device": {
+      "en": "Device",
+      "he": "מכשיר"
+    },
+    "android_google": {
+      "en": "Google services",
+      "he": "שירותי Google"
+    },
+    "android_store": {
+      "en": "App store",
+      "he": "חנות אפליקציות"
+    },
+    "android_camera": {
+      "en": "Camera and media",
+      "he": "מצלמה ומדיה"
+    },
+    "android_updates": {
+      "en": "System update",
+      "he": "עדכון מערכת"
+    },
+    "android_about": {
+      "en": "About Gesher",
+      "he": "מידע על גשר"
+    },
+    "android_search": {
+      "en": "Search settings",
+      "he": "חיפוש בהגדרות"
+    },
+    "android_apps_summary": {
+      "en": "Installed apps, app settings and permissions",
+      "he": "אפליקציות מותקנות, הגדרות והרשאות"
+    },
+    "android_device_summary": {
+      "en": "Android runtime and device status",
+      "he": "סביבת Android ומצב המכשיר"
+    },
+    "android_google_summary": {
+      "en": "microG, sign-in and accounts",
+      "he": "microG, התחברות וניהול חשבונות"
+    },
+    "android_store_summary": {
+      "en": "Aurora Store and app downloads",
+      "he": "Aurora Store והורדת אפליקציות"
+    },
+    "android_camera_summary": {
+      "en": "Camera and media preferences",
+      "he": "העדפות מצלמה ומדיה"
+    },
+    "android_updates_summary": {
+      "en": "Updates and automatic checks",
+      "he": "עדכונים ובדיקות אוטומטיות"
+    },
+    "android_about_summary": {
+      "en": "Version, logs and support",
+      "he": "גרסה, יומנים ותמיכה"
+    },
+    "android_installed": {
+      "en": "Installed apps",
+      "he": "אפליקציות מותקנות"
+    },
+    "android_launch": {
+      "en": "Open",
+      "he": "פתיחה"
+    },
+    "android_no_apps": {
+      "en": "No installed apps yet. Choose Install app.",
+      "he": "אין אפליקציות מותקנות. אפשר לבחור התקנת אפליקציה."
+    },
+    "android_install_title": {
+      "en": "Install this Android package?",
+      "he": "להתקין את חבילת האנדרואיד?"
+    },
+    "android_install_desc": {
+      "en": "Selected file",
+      "he": "הקובץ שנבחר"
+    },
+    "android_install_action": {
+      "en": "Install",
+      "he": "התקנה"
+    },
+    "android_cancel": {
+      "en": "Cancel",
+      "he": "ביטול"
+    },
+    "android_back": {
+      "en": "Back",
+      "he": "חזרה"
+    },
+    "android_home_subtitle": {
+      "en": "Your Android apps on Windows",
+      "he": "האפליקציות שלך ב־Windows"
+    },
+    "android_settings_general": {
+      "en": "General",
+      "he": "כללי"
+    },
+    "android_settings_system": {
+      "en": "System",
+      "he": "מערכת"
+    },
+    "android_search_no_matches": {
+      "en": "No matching settings",
+      "he": "לא נמצאו הגדרות מתאימות"
+    },
+    "android_app_info": {
+      "en": "App info",
+      "he": "פרטי אפליקציה"
+    },
+    "android_preview_notice": {
+      "en": "Gesher preview",
+      "he": "תצוגת גשר"
+    },
+    "android_ready": {
+      "en": "Ready",
+      "he": "מוכן"
+    },
+    "android_app_shortcuts": {
+      "en": "Apps",
+      "he": "אפליקציות"
     }
   }
 }
