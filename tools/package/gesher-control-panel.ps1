@@ -2822,6 +2822,10 @@ $pageTitle = $window.FindName('AndroidSettingsPageTitle')
 $settingsSearch = $window.FindName('AndroidSettingsSearch')
 $settingsSearchHint = $window.FindName('AndroidSettingsSearchPlaceholder')
 $settingsNoMatches = $window.FindName('AndroidSettingsNoMatches')
+$appsOverview = $window.FindName('AndroidAppsOverview')
+$androidAppsCount = $window.FindName('AndroidAppsCount')
+$homeSearch = $window.FindName('AndroidHomeSearch')
+$homeSearchHint = $window.FindName('AndroidHomeSearchHint')
 
 $script:AndroidRoutes = @(
     @{ Key='device'; Id='Device'; Label='android_device'; Match='runtime device start stop מכשיר הפעלה' },
@@ -2833,13 +2837,37 @@ $script:AndroidRoutes = @(
     @{ Key='about'; Id='About'; Label='android_about'; Match='about logs מידע יומנים' }
 )
 
+# The launcher is not a shortcut bar. Settings is an app icon alongside
+# launchable Android packages. Unlaunchable packages stay in Settings > Apps.
 function Update-AndroidHomeApps {
     if (-not $homeApps) { return }
-    $launchable = @($script:ViewState.AppItems | Where-Object {
+    $installed = @($script:ViewState.AppItems | Where-Object {
         $_.LaunchVisibility -eq [System.Windows.Visibility]::Visible
     })
-    $homeApps.ItemsSource = $launchable
-    $homeEmpty.Visibility = if ($launchable.Count -eq 0) { 'Visible' } else { 'Collapsed' }
+    $searchTerm = if ($homeSearch) { ([string]$homeSearch.Text).Trim() } else { '' }
+    $launcherItems = [Collections.Generic.List[object]]::new()
+    foreach ($app in $installed) {
+        if (-not $searchTerm -or
+            ([string]$app.Label).IndexOf($searchTerm,[StringComparison]::CurrentCultureIgnoreCase) -ge 0 -or
+            ([string]$app.Package).IndexOf($searchTerm,[StringComparison]::CurrentCultureIgnoreCase) -ge 0) {
+            $launcherItems.Add($app)
+        }
+    }
+    $settingsApp = [PSCustomObject]@{
+        Package = '__gesher_settings__'
+        Label = (Get-GesherText 'android_settings')
+        IconImage = $null
+    }
+    if (-not $searchTerm -or
+        ([string]$settingsApp.Label).IndexOf($searchTerm,[StringComparison]::CurrentCultureIgnoreCase) -ge 0 -or
+        'settings'.IndexOf($searchTerm,[StringComparison]::CurrentCultureIgnoreCase) -ge 0) {
+        $launcherItems.Add($settingsApp)
+    }
+    $homeApps.ItemsSource = $launcherItems
+    $homeEmpty.Visibility = if ($launcherItems.Count -eq 0) { 'Visible' } else { 'Collapsed' }
+    $androidAppsCount.Text = ('{0} {1}' -f @($script:ViewState.AppItems).Count,
+        (Get-GesherText 'android_apps_count_suffix'))
+    $homeSearchHint.Visibility = if ($searchTerm) { 'Collapsed' } else { 'Visible' }
 }
 
 function Update-AndroidClock {
@@ -2884,7 +2912,7 @@ function Set-AndroidCategory([string] $page) {
 }
 
 function Show-AndroidScreen([string] $page) {
-    if ($page -notin @('home','settings','device','apps','google','store','camera','updates','about')) {
+    if ($page -notin @('home','settings','device','apps','allapps','google','store','camera','updates','about')) {
         throw "Invalid Android Settings destination: $page"
     }
     $script:AndroidPage = $page
@@ -2892,16 +2920,34 @@ function Show-AndroidScreen([string] $page) {
     $settingsPage.Visibility = if ($page -eq 'home') { 'Collapsed' } else { 'Visible' }
     $categoryList.Visibility = if ($page -eq 'settings') { 'Visible' } else { 'Collapsed' }
     $detailHost.Visibility = if ($page -notin @('home','settings')) { 'Visible' } else { 'Collapsed' }
+    $appsOverview.Visibility = if ($page -eq 'apps') { 'Visible' } else { 'Collapsed' }
+    $panelScroll.Visibility = if ($page -notin @('home','settings','apps')) { 'Visible' } else { 'Collapsed' }
+
     if ($page -eq 'home') {
         Update-AndroidHomeApps
         Update-AndroidClock
     } elseif ($page -eq 'settings') {
         $pageTitle.Text = Get-GesherText 'android_settings'
+        $categoryList.ScrollToTop()
+    } elseif ($page -eq 'apps') {
+        $pageTitle.Text = Get-GesherText 'android_all_apps'
+        $appsOverview.ScrollToTop()
+        Update-AndroidHomeApps
+    } elseif ($page -eq 'allapps') {
+        $pageTitle.Text = Get-GesherText 'android_see_all_apps'
+        Set-AndroidCategory 'apps'
     } else {
         $route = $script:AndroidRoutes | Where-Object { $_.Key -eq $page } | Select-Object -First 1
         $pageTitle.Text = Get-GesherText $route.Label
         Set-AndroidCategory $page
     }
+}
+
+function Go-AndroidBack {
+    if ($script:AndroidPage -eq 'home') { return }
+    if ($script:AndroidPage -eq 'settings') { Show-AndroidScreen 'home' }
+    elseif ($script:AndroidPage -eq 'allapps') { Show-AndroidScreen 'apps' }
+    else { Show-AndroidScreen 'settings' }
 }
 
 function Update-AndroidSettingsSearch {
@@ -2924,17 +2970,28 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         $button = $e.OriginalSource -as [System.Windows.Controls.Button]
         if (-not $button -or -not $button.Tag) { return }
         $pkg = [string]$button.Tag
-        if ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') {
+        if ($pkg -eq '__gesher_settings__') {
+            Show-AndroidScreen 'settings'
+            $e.Handled = $true
+        } elseif ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$') {
             & $script:OnAppLaunch $pkg
             $e.Handled = $true
         }
     })
-($window.FindName('AndroidHomeSettingsButton')).Add_Click({ Show-AndroidScreen 'settings' })
 ($window.FindName('AndroidGestureHome')).Add_Click({ Show-AndroidScreen 'home' })
-($window.FindName('AndroidHomeAppsButton')).Add_Click({ Show-AndroidScreen 'apps' })
-($window.FindName('AndroidSettingsBack')).Add_Click({
-    if ($script:AndroidPage -eq 'settings') { Show-AndroidScreen 'home' }
-    else { Show-AndroidScreen 'settings' }
+($window.FindName('AndroidSettingsBack')).Add_Click({ Go-AndroidBack })
+($window.FindName('AndroidAppsSeeAll')).Add_Click({ Show-AndroidScreen 'allapps' })
+($window.FindName('AndroidAppsInstall')).Add_Click({
+    if (-not $script:IsBusy) {
+        $btnInstallApk.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+            [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+    }
+})
+($window.FindName('AndroidAppsNetwork')).Add_Click({
+    if (-not $script:IsBusy) {
+        $btnProxyAll.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+            [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+    }
 })
 foreach ($route in $script:AndroidRoutes) {
     ($window.FindName("SettingsNav$($route.Id)")).Add_Click({
@@ -2942,23 +2999,14 @@ foreach ($route in $script:AndroidRoutes) {
         Show-AndroidScreen ([string]$sender.Tag)
     })
 }
+$homeSearch.Add_TextChanged({ Update-AndroidHomeApps })
 $settingsSearch.Add_TextChanged({ Update-AndroidSettingsSearch })
 $window.Add_PreviewKeyDown({
     param($sender,$e)
     if ($e.Key -ne [System.Windows.Input.Key]::Escape -or $script:AndroidPage -eq 'home') { return }
     if ([System.Windows.Input.Keyboard]::FocusedElement -is [System.Windows.Controls.TextBox]) { return }
-    if ($script:AndroidPage -eq 'settings') { Show-AndroidScreen 'home' }
-    else { Show-AndroidScreen 'settings' }
+    Go-AndroidBack
     $e.Handled = $true
-})
-($window.FindName('AndroidHomeInstallButton')).Add_Click({
-    if ($script:IsBusy) { return }
-    $chooser = [Microsoft.Win32.OpenFileDialog]::new()
-    $chooser.Filter = 'Android Packages (*.apk;*.apks;*.xapk;*.apkm;*.apk+)|*.apk;*.apks;*.xapk;*.apkm;*.apk+'
-    if ($chooser.ShowDialog($window) -ne $true) { return }
-    $file = $chooser.FileName
-    $filename = [IO.Path]::GetFileName($file)
-    Invoke-AndroidInstallConfirmation @($file)
 })
 Update-AndroidHomeApps
 Update-AndroidClock
