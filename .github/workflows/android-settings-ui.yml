@@ -242,13 +242,33 @@ jobs:
             Copy-Item -LiteralPath "preview/$file" -Destination "$dir/$file" -Force
           }
           $oldCatalog = Get-Content -LiteralPath 'preview/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
-          $oldCatalog.messages.PSObject.Properties.Remove('cp_btn_manage_accounts')
+          # Reproduce the actual failure report: battery/BT keys are chosen
+          # dynamically, so regex scanning Get-GesherText 'literal' misses them.
+          $missing = @('cp_btn_manage_accounts','android_battery_discharging',
+                       'android_battery_charging','android_battery_no_battery',
+                       'android_bluetooth_available','android_bluetooth_no_radio',
+                       'android_cache_failed')
+          foreach ($key in $missing) { $oldCatalog.messages.PSObject.Properties.Remove($key) }
           $oldCatalog | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$dir/ui-messages.json" -Encoding UTF8
           $expectedOriginal = (Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash
           & "preview/install-preview.ps1" -GesherDir $dir -NoLaunch
           $updated = Get-Content -LiteralPath "$dir/ui-messages.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-          if ($null -eq $updated.messages.cp_btn_manage_accounts) {
-            throw 'Installer failed to supplement cp_btn_manage_accounts'
+          foreach ($key in $missing) {
+            $entry = $updated.messages.PSObject.Properties[$key]
+            if (-not $entry -or -not $entry.Value.he -or -not $entry.Value.en) {
+              throw "Installer failed to add missing runtime UI text $key"
+            }
+          }
+          # Check upgrading an already-applied preview: keep the ORIGINAL backup
+          # while repairing keys that were absent from the previous preview.
+          $updated.messages.PSObject.Properties.Remove('android_battery_discharging')
+          $updated.messages.android_battery_charging.he = 'CUSTOM TEST CHARGING'
+          $updated | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$dir/ui-messages.json" -Encoding UTF8
+          & "preview/install-preview.ps1" -GesherDir $dir -NoLaunch
+          $reinstalled = Get-Content -LiteralPath "$dir/ui-messages.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($null -eq $reinstalled.messages.android_battery_discharging -or
+              $reinstalled.messages.android_battery_charging.he -cne 'CUSTOM TEST CHARGING') {
+            throw 'Reinstall did not repair a missing key or overwrote an existing translation'
           }
           foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
                               'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')) {
@@ -266,7 +286,7 @@ jobs:
           if ((Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash -ne $expectedOriginal) {
             throw 'Restoration failed to preserve original locale catalog'
           }
-          Write-Host 'PASS: old localization supplemented and restored byte-for-byte.'
+          Write-Host 'PASS: missing dynamic battery/Bluetooth texts repaired on install and reinstall; original catalog restored byte-for-byte.'
       - uses: actions/upload-artifact@v4
         with:
           name: gesher-android-settings-preview
