@@ -19,6 +19,9 @@ $panelFiles = @(
     'gesher-panel-message.xaml'
 )
 $catalogFile = 'ui-messages.json'
+$optionalFiles = @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
+                   'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')
+$createdMarker = Join-Path $backupDir 'preview-created-files.txt'
 $files = @($panelFiles) + @($catalogFile)
 
 if (-not (Test-Path -LiteralPath $GesherDir -PathType Container)) {
@@ -38,6 +41,11 @@ if (-not $Restore) {
     foreach ($name in $panelFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundleDir $name) -PathType Leaf)) {
             throw "The preview ZIP must be fully extracted. Missing: $name. No changes were made."
+        }
+    }
+    foreach ($name in $optionalFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $bundleDir $name) -PathType Leaf)) {
+            throw "The Android preview is missing: $name. No changes were made."
         }
     }
     $sourceCatalogPath = Join-Path $bundleDir $catalogFile
@@ -94,6 +102,17 @@ if ($Restore) {
     foreach ($name in $restoreFiles) {
         Copy-Item -LiteralPath (Join-Path $backupDir $name) -Destination (Join-Path $GesherDir $name) -Force
     }
+    $created = @()
+    if (Test-Path -LiteralPath $createdMarker -PathType Leaf) {
+        $created = @(Get-Content -LiteralPath $createdMarker)
+    }
+    foreach ($name in $optionalFiles) {
+        if (Test-Path -LiteralPath (Join-Path $backupDir $name) -PathType Leaf) {
+            Copy-Item -LiteralPath (Join-Path $backupDir $name) -Destination (Join-Path $GesherDir $name) -Force
+        } elseif ($created -contains $name) {
+            Remove-Item -LiteralPath (Join-Path $GesherDir $name) -Force -ErrorAction SilentlyContinue
+        }
+    }
     Remove-Item -LiteralPath $backupDir -Recurse -Force
     Write-Host 'Original Gesher interface restored.' -ForegroundColor Green
 } else {
@@ -128,9 +147,33 @@ if ($Restore) {
             throw
         }
     }
+    $createdBefore = @()
+    if (Test-Path -LiteralPath $createdMarker -PathType Leaf) {
+        $createdBefore = @(Get-Content -LiteralPath $createdMarker)
+    }
+    $createdNow = @()
+    # Preserve a pre-existing optional file, but never replace a genuine backup.
+    foreach ($name in $optionalFiles) {
+        $installed = Join-Path $GesherDir $name
+        $backedUp = Join-Path $backupDir $name
+        if (Test-Path -LiteralPath $installed -PathType Leaf) {
+            if ($createdBefore -notcontains $name -and -not (Test-Path -LiteralPath $backedUp -PathType Leaf)) {
+                Copy-Item -LiteralPath $installed -Destination $backedUp -ErrorAction Stop
+            }
+        } elseif ($createdBefore -notcontains $name) {
+            $createdNow += $name
+        }
+    }
     try {
         foreach ($name in $panelFiles) {
             Copy-Item -LiteralPath (Join-Path $bundleDir $name) -Destination (Join-Path $GesherDir $name) -Force
+        }
+        foreach ($name in $optionalFiles) {
+            Copy-Item -LiteralPath (Join-Path $bundleDir $name) -Destination (Join-Path $GesherDir $name) -Force
+        }
+        $createdFinal = @($createdBefore) + @($createdNow) | Select-Object -Unique
+        if (@($createdFinal).Count -gt 0) {
+            Set-Content -LiteralPath $createdMarker -Value $createdFinal -Encoding Ascii
         }
         # Never overwrite the entire installed locale catalog with an unrelated version.
         # Add only the missing keys required by this preview.
@@ -139,6 +182,15 @@ if ($Restore) {
         # A failed update should never leave a half-applied preview.
         foreach ($name in $files) {
             Copy-Item -LiteralPath (Join-Path $backupDir $name) -Destination (Join-Path $GesherDir $name) -Force -ErrorAction SilentlyContinue
+        }
+        foreach ($name in $optionalFiles) {
+            $original = Join-Path $backupDir $name
+            $destination = Join-Path $GesherDir $name
+            if (Test-Path -LiteralPath $original -PathType Leaf) {
+                Copy-Item -LiteralPath $original -Destination $destination -Force -ErrorAction SilentlyContinue
+            } elseif ($createdNow -contains $name) {
+                Remove-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue
+            }
         }
         throw
     }
