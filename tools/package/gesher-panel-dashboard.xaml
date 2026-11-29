@@ -477,7 +477,9 @@
                         </Grid>
                     </Border>
                     <TextBlock Text="{DynamicResource Text_android_settings_general}" FontSize="13" FontWeight="SemiBold"
-                               Foreground="#405F93" Margin="16,8,0,6"/>
+                               Foreground="#405F93" Margin="16,8,0,8"/>
+                    <Border Background="#EEF1F8" CornerRadius="27" Padding="5" Margin="2,0,2,4">
+                        <StackPanel>
                                         <Button Name="SettingsNavDevice" Style="{StaticResource AndroidDestination}" Tag="device">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -570,8 +572,12 @@
                                        FlowDirection="LeftToRight" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Grid>
                     </Button>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Text="{DynamicResource Text_android_settings_system}" FontSize="13" FontWeight="SemiBold"
-                               Foreground="#405F93" Margin="16,20,0,6"/>
+                               Foreground="#405F93" Margin="16,18,0,8"/>
+                    <Border Background="#EEF1F8" CornerRadius="27" Padding="5" Margin="2,0,2,4">
+                        <StackPanel>
                                         <Button Name="SettingsNavCamera" Style="{StaticResource AndroidDestination}" Tag="camera">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -641,6 +647,8 @@
                                        FlowDirection="LeftToRight" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Grid>
                     </Button>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Name="AndroidSettingsNoMatches" Text="{DynamicResource Text_android_search_no_matches}"
                                Visibility="Collapsed" TextAlignment="Center" Foreground="#646974"
                                Margin="10,34,10,0" FontSize="14"/>
