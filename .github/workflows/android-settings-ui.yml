@@ -138,6 +138,29 @@ jobs:
             if ($errors.Count) { throw "Preview installer parser errors: $($errors | Out-String)" }
           }
           Compress-Archive -LiteralPath (Get-ChildItem $target -File | ForEach-Object FullName) -DestinationPath gesher-android-settings-preview.zip -Force
+      - name: Smoke-test installation and restoration against an older locale catalog
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'gesher-preview-legacy-catalog'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
+            Copy-Item -LiteralPath "preview/$file" -Destination "$dir/$file" -Force
+          }
+          $oldCatalog = Get-Content -LiteralPath 'preview/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $oldCatalog.messages.PSObject.Properties.Remove('cp_btn_manage_accounts')
+          $oldCatalog | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$dir/ui-messages.json" -Encoding UTF8
+          $expectedOriginal = (Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash
+          & "preview/install-preview.ps1" -GesherDir $dir -NoLaunch
+          $updated = Get-Content -LiteralPath "$dir/ui-messages.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($null -eq $updated.messages.cp_btn_manage_accounts) {
+            throw 'Installer failed to supplement cp_btn_manage_accounts'
+          }
+          & "preview/install-preview.ps1" -GesherDir $dir -Restore -NoLaunch
+          if ((Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash -ne $expectedOriginal) {
+            throw 'Restoration failed to preserve original locale catalog'
+          }
+          Write-Host 'PASS: old localization supplemented and restored byte-for-byte.'
       - uses: actions/upload-artifact@v4
         with:
           name: gesher-android-settings-preview
