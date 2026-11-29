@@ -238,15 +238,15 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="MinHeight" Value="76"/>
-            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="MinHeight" Value="72"/>
+            <Setter Property="Padding" Value="8,8"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Name="RowSurface" Background="{TemplateBinding Background}"
-                                Padding="{TemplateBinding Padding}" CornerRadius="22">
+                                Padding="{TemplateBinding Padding}" CornerRadius="18">
                             <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -411,7 +411,7 @@
                                FontSize="16" Visibility="Collapsed" Margin="25,48,25,0"/>
                 </StackPanel>
             </ScrollViewer>
-            <Border Grid.Row="3" CornerRadius="35" Background="#B8FFFFFF" Margin="36,8,36,22" Padding="20,12">
+            <Border Grid.Row="3" CornerRadius="35" Background="#B8FFFFFF" Margin="16,8,16,12" Padding="8,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -450,7 +450,7 @@
         </Grid>
         <Grid Name="AndroidSettingsPage" Grid.Row="0" Background="#F8F8FF" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="22,12,22,8">
+            <Grid Grid.Row="0" Margin="12,12,16,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="56"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Button Name="AndroidSettingsBack" Grid.Column="0" Content="&#x2190;" FontSize="24"
                         Width="48" Height="48" MinHeight="48" Padding="0" Background="Transparent"
@@ -462,8 +462,8 @@
             </Grid>
             <ScrollViewer Name="AndroidSettingsCategories" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
-                <StackPanel MaxWidth="760" Margin="26,4,26,32">
-                    <Border Background="#EDF0F8" CornerRadius="27" Margin="0,0,0,14">
+                <StackPanel MaxWidth="500" Margin="12,4,12,20">
+                    <Border Background="#EDF0F8" CornerRadius="28" Margin="4,0,4,14">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <TextBlock Text="&#x2315;" FontSize="26" Foreground="#565E72" Grid.Column="0"
@@ -481,17 +481,17 @@
                                         <Button Name="SettingsNavDevice" Style="{StaticResource AndroidDestination}" Tag="device">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#D2E4FF"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#D2E4FF"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="&#x25C9;" FontSize="24" Foreground="#284D87" FontWeight="SemiBold"
+                                <TextBlock Text="&#x25C9;" FontSize="22" Foreground="#284D87" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_device}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_device_summary}" TextWrapping="Wrap"
@@ -504,17 +504,17 @@
                     <Button Name="SettingsNavApps" Style="{StaticResource AndroidDestination}" Tag="apps">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#D7E6FF"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#D7E6FF"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="&#x25A6;" FontSize="24" Foreground="#2A5B90" FontWeight="SemiBold"
+                                <TextBlock Text="&#x25A6;" FontSize="22" Foreground="#2A5B90" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_all_apps}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_apps_summary}" TextWrapping="Wrap"
@@ -527,17 +527,17 @@
                     <Button Name="SettingsNavGoogle" Style="{StaticResource AndroidDestination}" Tag="google">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#E7D9F8"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#E7D9F8"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="G" FontSize="24" Foreground="#68509C" FontWeight="SemiBold"
+                                <TextBlock Text="G" FontSize="22" Foreground="#68509C" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_google}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_google_summary}" TextWrapping="Wrap"
@@ -550,17 +550,17 @@
                     <Button Name="SettingsNavStore" Style="{StaticResource AndroidDestination}" Tag="store">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#D6ECDD"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#D6ECDD"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="&#x25A3;" FontSize="24" Foreground="#1F7650" FontWeight="SemiBold"
+                                <TextBlock Text="&#x25A3;" FontSize="22" Foreground="#1F7650" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_store}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_store_summary}" TextWrapping="Wrap"
@@ -575,17 +575,17 @@
                                         <Button Name="SettingsNavCamera" Style="{StaticResource AndroidDestination}" Tag="camera">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#F8D9E6"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#F8D9E6"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="&#x25CE;" FontSize="24" Foreground="#98506F" FontWeight="SemiBold"
+                                <TextBlock Text="&#x25CE;" FontSize="22" Foreground="#98506F" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_camera}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_camera_summary}" TextWrapping="Wrap"
@@ -598,17 +598,17 @@
                     <Button Name="SettingsNavUpdates" Style="{StaticResource AndroidDestination}" Tag="updates">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#FFE3CB"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#FFE3CB"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="&#x21BB;" FontSize="24" Foreground="#915A22" FontWeight="SemiBold"
+                                <TextBlock Text="&#x21BB;" FontSize="22" Foreground="#915A22" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_updates}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_updates_summary}" TextWrapping="Wrap"
@@ -621,17 +621,17 @@
                     <Button Name="SettingsNavAbout" Style="{StaticResource AndroidDestination}" Tag="about">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="68"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="18" Background="#E2E4E9"
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="17" Background="#E2E4E9"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="&#x24D8;" FontSize="24" Foreground="#575D68" FontWeight="SemiBold"
+                                <TextBlock Text="&#x24D8;" FontSize="22" Foreground="#575D68" FontWeight="SemiBold"
                                            FontFamily="Segoe UI Symbol, Segoe UI, Arial"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_about}" FontSize="16"
                                            FontWeight="SemiBold" Foreground="#191C20"/>
                                 <TextBlock Text="{DynamicResource Text_android_about_summary}" TextWrapping="Wrap"
@@ -649,7 +649,7 @@
             <Grid Name="AndroidSettingsDetail" Grid.Row="1" Visibility="Collapsed">
     <ScrollViewer Name="PanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <!-- Bound the first measure too, before SizeChanged adjusts the viewport. -->
-    <Grid Name="PanelLayout" Margin="14,8,14,18" MinHeight="550" Height="620">
+    <Grid Name="PanelLayout" Margin="8,4,8,12" MinHeight="500" Height="620">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <!-- The cards above the applications: the splitter below resizes this row
@@ -661,18 +661,18 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Name="AndroidDeviceCard" Grid.Row="0" Background="Transparent" BorderThickness="0" Padding="10,12" Margin="0,0,0,12">
+        <Border Name="AndroidDeviceCard" Grid.Row="0" Background="Transparent" BorderThickness="0" Padding="4,8" Margin="0,0,0,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                    <TextBlock Text="{DynamicResource Text_cp_title}" FontSize="32" FontWeight="SemiBold" Foreground="#191C20"/>
+                    <TextBlock Text="{DynamicResource Text_cp_title}" FontSize="21" FontWeight="SemiBold" Foreground="#191C20"/>
                     <TextBlock Text="{DynamicResource Text_cp_subtitle}" FontSize="13" Foreground="#74777F" Margin="0,4,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#E1E9F4" CornerRadius="24" Padding="12,7" Margin="0,0,10,0">
+                    <Border Background="#E1E9F4" CornerRadius="24" Padding="7,6" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
                             <Border Name="DeviceIndicator" Width="10" Height="10" CornerRadius="5" Background="#74777F" Margin="0,0,8,0" VerticalAlignment="Center"/>
                             <TextBlock Name="DeviceStatusText" Text="{DynamicResource Text_cp_device_stopped}" FontSize="13" FontWeight="SemiBold" Foreground="#284777" VerticalAlignment="Center"/>
@@ -689,7 +689,7 @@
         <StackPanel Name="ServicesCards" Margin="0,0,0,16">
 
             <!-- Card 1: Google Play (microG) -->
-            <Border Name="AndroidGoogleCard" Background="#EDF1FA" BorderThickness="0" CornerRadius="28" Padding="22" Margin="0,0,0,12">
+            <Border Name="AndroidGoogleCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14" Margin="0,0,0,12">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -713,7 +713,7 @@
             </Border>
 
             <!-- Card 2: App Store (Aurora Store) -->
-            <Border Name="AndroidStoreCard" Background="#EDF1FA" BorderThickness="0" CornerRadius="28" Padding="22">
+            <Border Name="AndroidStoreCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -735,7 +735,7 @@
         </StackPanel>
 
         <!-- Runtime updates: network work never runs on the WPF dispatcher. -->
-        <Border Name="AndroidUpdatesCard" Background="#EDF1FA" BorderThickness="0" CornerRadius="28" Padding="22" Margin="0,0,0,12">
+        <Border Name="AndroidUpdatesCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14" Margin="0,0,0,12">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -761,7 +761,7 @@
         </Border>
 
         <!-- Camera -->
-        <Border Name="AndroidCameraCard" Background="#EDF1FA" BorderThickness="0" CornerRadius="28" Padding="22">
+        <Border Name="AndroidCameraCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14">
             <StackPanel>
                 <TextBlock Text="{DynamicResource Text_cp_camera_title}" FontSize="15" FontWeight="Bold" Foreground="#191C20"/>
                 <CheckBox Name="CameraImagePickerFallback" Content="{DynamicResource Text_cp_camera_image_picker}" ToolTip="{DynamicResource Text_cp_camera_image_picker_hint}" FontSize="12" Foreground="#44474E" Margin="0,9,0,0"/>
@@ -799,7 +799,7 @@
         </GridSplitter>
 
         <!-- Installed Applications Section -->
-        <Border Name="ApplicationsSection" Grid.Row="3" Background="#FFFFFF" BorderBrush="#E0E2EC" BorderThickness="1" CornerRadius="28" Padding="20">
+        <Border Name="ApplicationsSection" Grid.Row="3" Background="#FFFFFF" BorderBrush="#E0E2EC" BorderThickness="1" CornerRadius="24" Padding="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -822,7 +822,7 @@
                 </Grid>
 
                 <!-- Filters the list by application name or package as the user types. -->
-                <Grid Grid.Row="1" Margin="0,0,0,10" Width="280" HorizontalAlignment="Left">
+                <Grid Grid.Row="1" Margin="0,0,0,10" HorizontalAlignment="Stretch">
                     <TextBox Name="AppSearch" Style="{StaticResource MaterialSearchBox}" Padding="30,9,28,9" FontSize="13" VerticalContentAlignment="Center"
                              BorderBrush="#C4C6D0" Foreground="#191C20"
                              AutomationProperties.Name="{DynamicResource Text_cp_apps_search_placeholder}"/>
