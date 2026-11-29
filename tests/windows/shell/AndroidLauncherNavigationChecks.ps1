@@ -26,6 +26,8 @@ foreach ($name in $wanted) {
     . ([scriptblock]::Create($fn[0].Extent.Text))
 }
 
+# The shell navigation tests do not query real host sensors.
+function Update-AndroidHostIndicators([switch]$Force) { }
 function Get-GesherText([string]$key) {
     if ($key -eq 'android_settings') { return 'Settings' }
     if ($key -eq 'android_apps_count_suffix') { return 'installed apps' }
@@ -104,6 +106,17 @@ if ($appsOverview.Visibility -ne [System.Windows.Visibility]::Visible -or
     $panelScroll.Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'Settings > Apps must show its own overview, not the installed-apps list.'
 }
+Show-AndroidScreen 'battery'
+if ($window.FindName('AndroidBatteryPage').Visibility -ne [System.Windows.Visibility]::Visible -or
+    $panelScroll.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'Battery settings must use their own child screen.'
+}
+Show-AndroidScreen 'bluetooth'
+if ($window.FindName('AndroidBluetoothPage').Visibility -ne [System.Windows.Visibility]::Visible -or
+    $window.FindName('AndroidBatteryPage').Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'Bluetooth settings must have a separate child screen.'
+}
+Show-AndroidScreen 'apps'
 Show-AndroidScreen 'allapps'
 if ($appsOverview.Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $panelScroll.Visibility -ne [System.Windows.Visibility]::Visible) {
