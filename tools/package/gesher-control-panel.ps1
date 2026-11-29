@@ -35,6 +35,7 @@ try {
 . (Join-Path $here 'gesher-ui.ps1')
 . (Join-Path $here 'gesher-update.ps1')
 . (Join-Path $here 'gesher-panel-view.ps1')
+. (Join-Path $here 'gesher-android-host.ps1')
 $script:UpdateDirectory = Join-Path $root 'updates'
 # Legacy single-file requests are imported for an older running server.
 $script:PanelRequestFile = Join-Path $root 'data/system/control-panel-request'
@@ -1331,7 +1332,7 @@ function Add-PanelShowingTokens([string[]] $tokens) {
 }
 
 # FromList: the user opened it from the app list, rather than an app from Settings' screens.
-function Show-AppInfoDialog([string] $pkg, [switch] $FromList) {
+function Show-AppInfoDialog([string] $pkg, [switch] $FromList, [System.Windows.Window] $OwnerWindow = $null) {
     # A request for an app the search hides shows the whole list again.
     $search = Get-Variable -Name AppSearchView -Scope Script -ValueOnly -ErrorAction Ignore
     if ($search -and $search.Box -and $search.Box.Text -and
@@ -1366,6 +1367,7 @@ function Show-AppInfoDialog([string] $pkg, [switch] $FromList) {
         -CancelText (Get-GesherText 'cp_app_info_close') `
         -IconImage $item.IconImage `
         -SpecialAccessPackage $pkg `
+        -OwnerWindow $OwnerWindow `
         -CloseOnly
 }
 
@@ -1746,7 +1748,8 @@ function Show-ModernConfirmDialog {
         # App info: the package whose special access switches load in the background.
         [string] $SpecialAccessPackage = $null,
         # App details can host settings controls without offering an approving action.
-        [switch] $CloseOnly
+        [switch] $CloseOnly,
+        [System.Windows.Window] $OwnerWindow = $null
     )
 
     $badgeBg = if ($IsDanger) { '#FFDAD6' } elseif ($IsWarning) { '#FFF1D1' } else { '#EEF1F8' }
@@ -1770,7 +1773,7 @@ function Show-ModernConfirmDialog {
         $dialog.FindName('DialogDetail').Text = $Detail
         $dialog.FindName('DialogDetail').Visibility = 'Visible'
     }
-    $dialog.Owner = $window
+    $dialog.Owner = if ($OwnerWindow) { $OwnerWindow } else { $window }
     if ($window.Icon) { $dialog.Icon = $window.Icon }
 
     if ($SpecialAccessPackage) {
@@ -2591,12 +2594,13 @@ $script:OnAppLaunch = {
     Start-Process -FilePath (Join-Path $here 'gesher-launch.exe') -ArgumentList 'launch', $pkg -WindowStyle Hidden
 }
 
-# The app's details (uninstall, special access), as an app's Settings screen opens them.
+# Standalone Android App Info UI; existing special access remains functional.
+. (Join-Path $here 'gesher-android-appinfo.ps1')
 $script:OnAppDetails = {
     param($pkg)
     if ($script:IsBusy -or $script:ShowingAppInfo) { return }
     $script:ShowingAppInfo = $true
-    try { Show-AppInfoDialog $pkg -FromList } finally { $script:ShowingAppInfo = $false }
+    try { Show-AndroidAppInfoWindow $pkg } finally { $script:ShowingAppInfo = $false }
 }
 
 $script:OnAppUninstall = {
