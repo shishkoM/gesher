@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "notifications.h"
 #include "android_heads_up.h"
 
