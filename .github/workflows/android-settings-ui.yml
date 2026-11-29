@@ -178,6 +178,7 @@ jobs:
             'tools/package/gesher-panel-confirm.xaml',
             'tools/package/gesher-panel-message.xaml',
             'tools/package/gesher-control-panel.ps1',
+            'tools/package/gesher-panel-view.ps1',
             'tools/package/gesher-panel-appinfo.xaml',
             'tools/package/gesher-android-host.ps1',
             'tools/package/gesher-android-appinfo.ps1',
@@ -199,8 +200,9 @@ jobs:
           $target = 'preview'
           New-Item -ItemType Directory -Path $target -Force | Out-Null
           foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml',
-              'gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-appinfo.xaml',
-              'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1')) {
+              'gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-view.ps1',
+              'gesher-panel-appinfo.xaml','gesher-android-host.ps1',
+              'gesher-android-appinfo.ps1','gesher-android-appdata.ps1')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
           Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
@@ -246,6 +248,13 @@ jobs:
           foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
             Copy-Item -LiteralPath "preview/$file" -Destination "$dir/$file" -Force
           }
+          # Simulate an existing older Gesher: the view loader knows only the
+          # original three views, so opening the new appinfo window would fail.
+          $oldView = Get-Content -LiteralPath 'preview/gesher-panel-view.ps1' -Raw -Encoding UTF8
+          $oldView = $oldView.Replace("'dashboard', 'confirm', 'message', 'appinfo'",
+                                      "'dashboard', 'confirm', 'message'")
+          Set-Content -LiteralPath "$dir/gesher-panel-view.ps1" -Value $oldView -Encoding UTF8
+          $expectedOldView = (Get-FileHash -LiteralPath "$dir/gesher-panel-view.ps1" -Algorithm SHA256).Hash
           $oldCatalog = Get-Content -LiteralPath 'preview/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
           # Reproduce the actual failure report: battery/BT keys are chosen
           # dynamically, so regex scanning Get-GesherText 'literal' misses them.
@@ -275,6 +284,10 @@ jobs:
               $reinstalled.messages.android_battery_charging.he -cne 'CUSTOM TEST CHARGING') {
             throw 'Reinstall did not repair a missing key or overwrote an existing translation'
           }
+          $newView = Get-Content -LiteralPath "$dir/gesher-panel-view.ps1" -Raw -Encoding UTF8
+          if ($newView -notmatch "'appinfo'") {
+            throw 'Preview did not update New-PanelView to support the appinfo window'
+          }
           foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
                               'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml')) {
             if (-not (Test-Path -LiteralPath "$dir/$file")) {
@@ -290,6 +303,9 @@ jobs:
           }
           if ((Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash -ne $expectedOriginal) {
             throw 'Restoration failed to preserve original locale catalog'
+          }
+          if ((Get-FileHash -LiteralPath "$dir/gesher-panel-view.ps1" -Algorithm SHA256).Hash -ne $expectedOldView) {
+            throw 'Restoration did not preserve the original Gesher view loader'
           }
           Write-Host 'PASS: missing dynamic battery/Bluetooth texts repaired on install and reinstall; original catalog restored byte-for-byte.'
       - uses: actions/upload-artifact@v4
