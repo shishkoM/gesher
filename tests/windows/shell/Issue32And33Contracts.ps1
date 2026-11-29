@@ -291,6 +291,9 @@ function Invoke-WpfDialogCase {
             Assert-Dialog ($probe.Texts.Contains('com.truecaller') -and
                 $probe.Texts.Contains((Get-GesherText 'cp_app_info_detail'))) 'App info displays its package and informational description'
             Assert-Dialog ($result.Count -eq 0 -and -not $script:OnAppUninstallCalled) 'Closing App info never approves or starts uninstall'
+            if ($script:SpecialAccessQueries.Count -ne 1) {
+                Write-Host "DIAGNOSTIC App info action=$Action query-count=$($script:SpecialAccessQueries.Count) queries=$($script:SpecialAccessQueries -join ',') device-admin-count=$($script:DeviceAdminQueries.Count)"
+            }
             Assert-Dialog ($script:SpecialAccessQueries.Count -eq 1 -and
                 $script:SpecialAccessQueries[0] -ceq 'com.truecaller') 'App info starts exactly one background settings query for its package'
             Assert-Dialog ($script:SettingsVisitVisible -and $script:PanelVisitReports.Count -eq 1) 'A loaded App info dialog records its visible Settings visit'
