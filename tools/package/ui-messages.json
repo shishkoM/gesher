@@ -1627,6 +1627,10 @@
     "android_wifi_unknown": {
       "en": "Wi-Fi signal unavailable",
       "he": "נתוני עוצמת Wi-Fi אינם זמינים"
+    },
+    "android_app_info_open_error": {
+      "en": "Could not open app settings. Gesher will remain open. Details have been saved to the log.",
+      "he": "לא ניתן לפתוח את הגדרות האפליקציה. גשר יישאר פתוח. פרטי התקלה נשמרו ביומן."
     }
   }
 }
