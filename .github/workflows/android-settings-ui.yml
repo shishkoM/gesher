@@ -106,10 +106,10 @@ jobs:
           foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
-          foreach ($file in @('install-preview.ps1','Install-Preview.cmd','Restore-Original.cmd','README.txt')) {
+          foreach ($file in @('install-preview.ps1','open-preview.ps1','Install-Preview.cmd','Open-Preview.cmd','Restore-Original.cmd','README.txt')) {
             Copy-Item -LiteralPath "tools/ui-preview/$file" -Destination "$target/$file" -ErrorAction Stop
           }
-          foreach ($file in @('install-preview.ps1')) {
+          foreach ($file in @('install-preview.ps1', 'open-preview.ps1')) {
             $tokens = $null; $errors = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile(
               (Resolve-Path "preview/$file"), [ref]$tokens, [ref]$errors)
