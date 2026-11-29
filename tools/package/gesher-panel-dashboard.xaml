@@ -295,6 +295,53 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Android Settings detail actions: full-width preference rows, not desktop toolbars. -->
+        <Style x:Key="AndroidActionRow" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="16,11"/>
+            <Setter Property="MinHeight" Value="54"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="#252936"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RowSurface" Background="{TemplateBinding Background}"
+                                CornerRadius="18" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="28"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter Grid.Column="0" HorizontalAlignment="Left"
+                                                  VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                                <TextBlock Grid.Column="1" Text="&#x203A;" FontSize="26"
+                                           Foreground="#737A87" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="#DEE6F5"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="#CDD9EB"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="#DCE6F6"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="RowSurface" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- A launcher and genuine Settings navigation. Original app/business logic remains in the detail view. -->
@@ -651,13 +698,13 @@
                         </Border>
                     </Grid>
                     <TextBlock Text="{DynamicResource Text_cp_microg_desc}" TextWrapping="Wrap" FontSize="12" Foreground="#74777F" Margin="0,0,0,16"/>
-                    <WrapPanel Orientation="Horizontal">
-                        <Button Name="BtnEnableMicrog" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Text_cp_btn_enable_microg}" Margin="0,0,8,8"/>
-                        <Button Name="BtnGoogleLogin" Content="{DynamicResource Text_cp_btn_google_login}" Margin="0,0,8,8"/>
-                        <Button Name="BtnMicrogSettings" Content="{DynamicResource Text_cp_btn_microg_settings}" Margin="0,0,8,8"/>
-                        <Button Name="BtnManageAccounts" Content="{DynamicResource Text_cp_btn_manage_accounts}" Margin="0,0,8,8"/>
-                        <Button Name="BtnDisableMicrog" Style="{StaticResource DangerButton}" Content="{DynamicResource Text_cp_btn_disable_microg}" Margin="0,0,8,8"/>
-                    </WrapPanel>
+                    <StackPanel>
+                        <Button Name="BtnEnableMicrog" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_enable_microg}"/>
+                        <Button Name="BtnGoogleLogin" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_google_login}"/>
+                        <Button Name="BtnMicrogSettings" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_microg_settings}"/>
+                        <Button Name="BtnManageAccounts" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_manage_accounts}"/>
+                        <Button Name="BtnDisableMicrog" Style="{StaticResource AndroidActionRow}" Foreground="#BA1A1A" Content="{DynamicResource Text_cp_btn_disable_microg}"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -675,10 +722,10 @@
                         </Border>
                     </Grid>
                     <TextBlock Text="{DynamicResource Text_cp_store_desc}" TextWrapping="Wrap" FontSize="12" Foreground="#74777F" Margin="0,0,0,16"/>
-                    <WrapPanel Orientation="Horizontal">
-                        <Button Name="BtnInstallStore" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Text_cp_btn_install_store}" Margin="0,0,8,8"/>
-                        <Button Name="BtnOpenStore" Content="{DynamicResource Text_cp_btn_open_store}" Margin="0,0,8,8"/>
-                    </WrapPanel>
+                    <StackPanel>
+                        <Button Name="BtnInstallStore" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_install_store}"/>
+                        <Button Name="BtnOpenStore" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_open_store}"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>
