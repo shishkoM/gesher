@@ -87,6 +87,28 @@ namespace Gesher {
             return -1;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BluetoothFindParams { public uint Size; }
+        [DllImport("bthprops.cpl", SetLastError=true)]
+        private static extern IntPtr BluetoothFindFirstRadio(ref BluetoothFindParams parameters, out IntPtr radio);
+        [DllImport("bthprops.cpl", SetLastError=true)]
+        private static extern bool BluetoothFindRadioClose(IntPtr handle);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        public static bool HasBluetoothRadio() {
+            IntPtr radio = IntPtr.Zero, iterator = IntPtr.Zero;
+            try {
+                var args = new BluetoothFindParams { Size = (uint)Marshal.SizeOf(typeof(BluetoothFindParams)) };
+                iterator = BluetoothFindFirstRadio(ref args, out radio);
+                return iterator != IntPtr.Zero;
+            } catch (Exception) { return false; }
+            finally {
+                if (radio != IntPtr.Zero) CloseHandle(radio);
+                if (iterator != IntPtr.Zero) BluetoothFindRadioClose(iterator);
+            }
+        }
+
         public static bool HasActiveEthernet() {
             try {
                 foreach (var n in NetworkInterface.GetAllNetworkInterfaces()) {
@@ -140,6 +162,7 @@ function Get-AndroidHostSnapshot {
         BatteryAvailable = ($null -ne $battery)
         WifiSignal = $wifi
         Network = $network
+        BluetoothRadio = [Gesher.AndroidHostStatus]::HasBluetoothRadio()
     }
 }
 
