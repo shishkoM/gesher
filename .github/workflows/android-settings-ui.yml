@@ -38,7 +38,7 @@ jobs:
             if ($x -notmatch ('Name="' + [regex]::Escape($name) + '"')) { throw "Missing UI element: $name" }
           }
           foreach ($function in @('Show-AndroidScreen','Update-AndroidHomeApps','Set-AndroidCategory')) {
-            if ($p -notmatch ('function ' + $function + '[\s{]')) { throw "Missing shell function: $function" }
+            if ($p -notmatch ('function ' + $function + '[\s({]')) { throw "Missing shell function: $function" }
           }
           Write-Host 'PASS Android launcher and Settings structure'
       - name: Validate PowerShell scripts and render XAML controls
