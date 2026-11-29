@@ -1867,11 +1867,16 @@ function Initialize-PanelDeviceAdminControls($dialog, [string] $pkg) {
         try { $state.Worker = & $startWorker @($pkg) 'device-admin'; $timer.Start() }
         catch { & $panelLog "device admin: $($_.Exception.Message)" }
     }.GetNewClosure())
-    $dialog.Content.Add_Unloaded({
+    $adminCleanup = {
+        if ($state.Closed) { return }
         $state.Closed = $true
         $timer.Stop()
         if ($state.Worker) { $orphanWorkers.Add($state.Worker); $state.Worker = $null }
-    }.GetNewClosure())
+    }.GetNewClosure()
+    # Window-based confirmation probes still close by Closed; inline hosting ends
+    # by Unloaded. Both share one idempotent cleanup.
+    $dialog.Content.Add_Unloaded($adminCleanup)
+    $dialog.Add_Closed($adminCleanup)
 }
 
 function Show-ModernConfirmDialog {
@@ -2009,16 +2014,19 @@ function Show-ModernConfirmDialog {
                 $switchError.Visibility = 'Visible'
             }
         })
-        $dialog.Content.Add_Unloaded({
+        $accessCleanup = {
+            if ($accessState.Closed) { return }
             $accessTimer.Stop()
             $accessState.Closed = $true
-            # Answers still running are disposed by the live timer once they finish.
+            # Pending requests must remain owned until the live timer disposes them.
             if ($accessState.Query) { $script:OrphanSpecialAccessWorkers.Add($accessState.Query); $accessState.Query = $null }
             $mutations = @($accessState.Pending.Values | ForEach-Object { $_.Worker })
             if ($script:SettingsVisitVisible) { $script:SettingsVisitMutations = $mutations }
             foreach ($mutation in $mutations) { $script:OrphanSpecialAccessWorkers.Add($mutation) }
             $accessState.Pending.Clear()
-        })
+        }
+        $dialog.Content.Add_Unloaded($accessCleanup)
+        $dialog.Add_Closed($accessCleanup)
         # Nothing runs before the dialog is shown: an error before ShowDialog leaves no
         # timer or background query behind.
         $dialog.Content.Add_Loaded({
