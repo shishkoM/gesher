@@ -110,8 +110,8 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
         finally { $ticker.Stop(); $state.Closed = $true }
         return
     }
-    $host = $window.FindName('AndroidInlineAppInfo')
-    if (-not $host) { throw 'Android inline App Info host is unavailable' }
+    $inlineHost = $window.FindName('AndroidInlineAppInfo')
+    if (-not $inlineHost) { throw 'Android inline App Info host is unavailable' }
     $frame = [System.Windows.Threading.DispatcherFrame]::new()
     $visit = @{ Frame = $frame; Destination = 'allapps' }
     $body = $info.Content
@@ -121,17 +121,17 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
         # storage, cache, permissions, proxy, launch and uninstall actions.
         $info.Content = $null
         $body.RowDefinitions[2].Height = [System.Windows.GridLength]::new(0)
-        $host.Resources.MergedDictionaries.Add($info.Resources)
-        $host.Content = $body
-        $host.Visibility = 'Visible'
+        $inlineHost.Resources.MergedDictionaries.Add($info.Resources)
+        $inlineHost.Content = $body
+        $inlineHost.Visibility = 'Visible'
         $ticker.Start()
         [System.Windows.Threading.Dispatcher]::PushFrame($frame)
     } finally {
         $ticker.Stop()
         $state.Closed = $true
-        $host.Content = $null
-        $host.Visibility = 'Collapsed'
-        [void]$host.Resources.MergedDictionaries.Remove($info.Resources)
+        $inlineHost.Content = $null
+        $inlineHost.Visibility = 'Collapsed'
+        [void]$inlineHost.Resources.MergedDictionaries.Remove($info.Resources)
         $script:InlineAppInfoState = $null
         if ($window.IsVisible) { Show-AndroidScreen ([string]$visit.Destination) }
     }
