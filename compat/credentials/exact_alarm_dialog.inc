@@ -9,9 +9,11 @@ typedef struct {
   int count;
   int result;
   HFONT heading_font;
+  GesherHostTheme theme;
 } ExactAlarmDialogState;
 
 static BOOL ExactAlarmCreateControls(HWND dialog, ExactAlarmDialogState* state) {
+  GesherHostThemeInit(&state->theme, dialog);
   BOOL rtl = GesherUiRtl(state->language);
   DWORD reading = rtl ? WS_EX_RTLREADING : 0;
   DWORD alignment = rtl ? SS_RIGHT : SS_LEFT;
@@ -26,9 +28,9 @@ static BOOL ExactAlarmCreateControls(HWND dialog, ExactAlarmDialogState* state) 
   HWND details = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language,
       state->count == 0 ? "exact_alarm_empty" : "exact_alarm_detail"), alignment, -1, 16, 124, 258, 52);
   HWND close = PermissionControl(dialog, 0, L"BUTTON", GesherUiText(state->language, "exact_alarm_close"),
-      BS_DEFPUSHBUTTON | WS_TABSTOP, IDCANCEL, 108, 186, 76, 22);
+      BS_OWNERDRAW | WS_TABSTOP, IDCANCEL, 108, 186, 76, 22);
   HWND apply = PermissionControl(dialog, 0, L"BUTTON", GesherUiText(state->language, "exact_alarm_apply"),
-      BS_PUSHBUTTON | WS_TABSTOP, IDOK, 192, 186, 82, 22);
+      BS_OWNERDRAW | WS_TABSTOP, IDOK, 192, 186, 82, 22);
   if (!heading || !label || !packages || !allowed || !details || !close || !apply) {
     return FALSE;
   }
@@ -88,10 +90,11 @@ static INT_PTR CALLBACK ExactAlarmDialogProc(HWND dialog, UINT message, WPARAM w
   }
   if (message == WM_DESTROY) {
     if (state->heading_font) DeleteObject(state->heading_font);
+    GesherHostThemeDispose(&state->theme);
     SetWindowLongPtrW(dialog, DWLP_USER, 0);
     return TRUE;
   }
-  return FALSE;
+  return GesherHostThemeEvent(dialog, &state->theme, message, wparam, lparam, -1);
 }
 
 static int ExactAlarmDialog(enum GesherUiLanguage language, const WCHAR* const* packages,

@@ -728,11 +728,11 @@ function Update-DeviceView([bool] $deviceRunning) {
     if ($script:ViewState.Device -eq $deviceRunning) { return }
     $script:ViewState.Device = $deviceRunning
     if ($deviceRunning) {
-        $deviceIndicator.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#12B76A')
+        $deviceIndicator.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#146C2E')
         $deviceStatusText.Text = Get-GesherText 'cp_device_running'
         $btnToggleDevice.Content = Get-GesherText 'cp_btn_stop'
     } else {
-        $deviceIndicator.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#98A2B3')
+        $deviceIndicator.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#74777F')
         $deviceStatusText.Text = Get-GesherText 'cp_device_stopped'
         $btnToggleDevice.Content = Get-GesherText 'cp_btn_start'
     }
@@ -742,8 +742,8 @@ function Update-MicrogView([bool] $microgEnabled) {
     if ($script:ViewState.Microg -eq $microgEnabled) { return }
     $script:ViewState.Microg = $microgEnabled
     if ($microgEnabled) {
-        $microgBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#ECFDF3')
-        $microgBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#027A48')
+        $microgBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#E9F5E9')
+        $microgBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#146C2E')
         $microgBadgeText.Text = Get-GesherText 'cp_microg_enabled'
         $btnEnableMicrog.Visibility = [System.Windows.Visibility]::Collapsed
         $btnGoogleLogin.Visibility = [System.Windows.Visibility]::Visible
@@ -751,8 +751,8 @@ function Update-MicrogView([bool] $microgEnabled) {
         $btnManageAccounts.Visibility = [System.Windows.Visibility]::Visible
         $btnDisableMicrog.Visibility = [System.Windows.Visibility]::Visible
     } else {
-        $microgBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#F2F4F7')
-        $microgBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#475467')
+        $microgBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#EEF1F8')
+        $microgBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#44474E')
         $microgBadgeText.Text = Get-GesherText 'cp_microg_disabled'
         $btnEnableMicrog.Visibility = [System.Windows.Visibility]::Visible
         $btnGoogleLogin.Visibility = [System.Windows.Visibility]::Collapsed
@@ -767,14 +767,14 @@ function Update-StoreView($installed) {
     if ($script:ViewState.Store -eq $hasStore) { return }
     $script:ViewState.Store = $hasStore
     if ($hasStore) {
-        $storeBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#ECFDF3')
-        $storeBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#027A48')
+        $storeBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#E9F5E9')
+        $storeBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#146C2E')
         $storeBadgeText.Text = Get-GesherText 'cp_store_installed'
         $btnInstallStore.Visibility = [System.Windows.Visibility]::Collapsed
         $btnOpenStore.Visibility = [System.Windows.Visibility]::Visible
     } else {
-        $storeBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#F2F4F7')
-        $storeBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#475467')
+        $storeBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#EEF1F8')
+        $storeBadgeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#44474E')
         $storeBadgeText.Text = Get-GesherText 'cp_store_not_installed'
         $btnInstallStore.Visibility = [System.Windows.Visibility]::Visible
         $btnOpenStore.Visibility = [System.Windows.Visibility]::Collapsed
@@ -1743,8 +1743,8 @@ function Show-ModernConfirmDialog {
         [switch] $CloseOnly
     )
 
-    $badgeBg = if ($IsDanger) { '#FEE4E2' } elseif ($IsWarning) { '#FEF0C7' } else { '#F2F4F7' }
-    $badgeFg = if ($IsDanger) { '#D92D20' } elseif ($IsWarning) { '#DC6803' } else { '#344054' }
+    $badgeBg = if ($IsDanger) { '#FFDAD6' } elseif ($IsWarning) { '#FFF1D1' } else { '#EEF1F8' }
+    $badgeFg = if ($IsDanger) { '#BA1A1A' } elseif ($IsWarning) { '#8A4D00' } else { '#44474E' }
     $btnStyle = if ($IsDanger) { 'DangerActionButton' } else { 'PrimaryButton' }
 
     $dialog = New-PanelView 'confirm' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg) }
@@ -1895,7 +1895,7 @@ function Show-ModernConfirmDialog {
     if ($IconImage) {
         $appIconImage.Source = $IconImage
         $appIconImage.Visibility = [System.Windows.Visibility]::Visible
-        $iconContainer.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#F2F4F7')
+        $iconContainer.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#EEF1F8')
     } else {
         $iconText = [System.Windows.Controls.TextBlock]::new()
         $iconText.Text = if ($IsDanger) { [char]0x2716 } elseif ($IsWarning) { [char]0x26A0 } else { [char]0x2139 }
@@ -1947,8 +1947,8 @@ function Show-ModernMessageDialog {
         [bool] $IsError = $false
     )
 
-    $badgeBg = if ($IsError) { '#FEE4E2' } else { '#E0F2FE' }
-    $badgeFg = if ($IsError) { '#D92D20' } else { '#0284C7' }
+    $badgeBg = if ($IsError) { '#FFDAD6' } else { '#D8E9FF' }
+    $badgeFg = if ($IsError) { '#BA1A1A' } else { '#415F91' }
 
     $dialog = New-PanelView 'message' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg); PanelBadgeForeground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeFg); PanelMessageSymbol = $(if ($IsError) { '!' } else { 'i' }) }
     $dialog.Title = $Title
@@ -2231,47 +2231,49 @@ function Show-AccountsDialog {
     [xml]$dialogXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="480" SizeToContent="Height"
+        Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         FlowDirection="$flowDirection"
-        FontFamily="Segoe UI, Tahoma, Arial"
-        Background="#FFFFFF">
+        FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
+        Background="#F7F8FF">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Padding" Value="18,10"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#D0D5DD"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#344054"/>
+            <Setter Property="BorderBrush" Value="#C4C6D0"/>
+            <Setter Property="Background" Value="#EEF1F8"/>
+            <Setter Property="Foreground" Value="#415F91"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="22"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Padding="22">
+    <Border Padding="28" Background="#F7F8FF">
         <StackPanel>
-            <TextBlock Name="DialogHeading" FontSize="16" FontWeight="Bold" Foreground="#101828"/>
-            <TextBlock Name="DialogDesc" FontSize="12" Foreground="#667085" TextWrapping="Wrap" Margin="0,4,0,14"/>
-            <TextBlock Name="AccountsStatus" FontSize="12" Foreground="#475467" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock Name="DialogHeading" FontSize="22" FontWeight="SemiBold" Foreground="#191C20"/>
+            <TextBlock Name="DialogDesc" FontSize="12" Foreground="#74777F" TextWrapping="Wrap" Margin="0,4,0,14"/>
+            <TextBlock Name="AccountsStatus" FontSize="12" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
                 <StackPanel Name="AccountsList"/>
             </ScrollViewer>
-            <TextBlock Name="AccountsError" FontSize="12" Foreground="#B42318" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+            <TextBlock Name="AccountsError" FontSize="12" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
                 <Button Name="BtnClose" IsCancel="True" IsDefault="True" MinWidth="85"/>
             </StackPanel>
@@ -2327,9 +2329,10 @@ function Show-AccountsDialog {
                     } else {
                         foreach ($acct in $items) {
                             $border = [System.Windows.Controls.Border]::new()
-                            $border.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#E4E7EC')
+                            $border.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#E0E2EC')
                             $border.BorderThickness = [System.Windows.Thickness]::new(1)
-                            $border.CornerRadius = [System.Windows.CornerRadius]::new(8)
+                            $border.CornerRadius = [System.Windows.CornerRadius]::new(20)
+                            $border.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#EDF1FA')
                             $border.Padding = [System.Windows.Thickness]::new(12, 10, 12, 10)
                             $border.Margin = [System.Windows.Thickness]::new(0, 0, 0, 8)
                             $grid = [System.Windows.Controls.Grid]::new()
@@ -2345,11 +2348,11 @@ function Show-AccountsDialog {
                             $nameText.Text = $acct.Name
                             $nameText.FontSize = 13
                             $nameText.FontWeight = [System.Windows.FontWeights]::SemiBold
-                            $nameText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#101828')
+                            $nameText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#191C20')
                             $typeText = [System.Windows.Controls.TextBlock]::new()
                             $typeText.Text = $acct.Type
                             $typeText.FontSize = 11
-                            $typeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#667085')
+                            $typeText.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#74777F')
                             [void]$info.Children.Add($nameText)
                             [void]$info.Children.Add($typeText)
                             [System.Windows.Controls.Grid]::SetColumn($info, 0)
@@ -2358,8 +2361,8 @@ function Show-AccountsDialog {
                             $btnRemove = [System.Windows.Controls.Button]::new()
                             $btnRemove.Content = Get-GesherText 'cp_btn_remove_account'
                             $btnRemove.Tag = $acct
-                            $btnRemove.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#D92D20')
-                            $btnRemove.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FDA29B')
+                            $btnRemove.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#BA1A1A')
+                            $btnRemove.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#F1B8B6')
                             $btnRemove.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
                             $btnRemove.Add_Click({
                                 param($sender, $e)
@@ -2592,51 +2595,53 @@ function Show-ProxyDialog([string] $pkg = '', [string] $label = $pkg) {
     [xml]$dialogXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="460" SizeToContent="Height"
+        Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         FlowDirection="$flowDirection"
-        FontFamily="Segoe UI, Tahoma, Arial"
-        Background="#FFFFFF">
+        FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
+        Background="#F7F8FF">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="Padding" Value="18,10"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#D0D5DD"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#344054"/>
+            <Setter Property="BorderBrush" Value="#C4C6D0"/>
+            <Setter Property="Background" Value="#EEF1F8"/>
+            <Setter Property="Foreground" Value="#415F91"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="22"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Padding="22">
+    <Border Padding="28" Background="#F7F8FF">
         <StackPanel>
-            <TextBlock Name="DialogHeading" FontSize="15" FontWeight="Bold" Foreground="#101828" TextWrapping="Wrap"/>
-            <TextBlock Name="DialogPackage" FontSize="12" Foreground="#667085" Margin="0,2,0,0"/>
-            <TextBlock Name="DialogDetail" FontSize="12" Foreground="#475467" TextWrapping="Wrap" Margin="0,10,0,14"/>
+            <TextBlock Name="DialogHeading" FontSize="22" FontWeight="SemiBold" Foreground="#191C20" TextWrapping="Wrap"/>
+            <TextBlock Name="DialogPackage" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
+            <TextBlock Name="DialogDetail" FontSize="12" Foreground="#44474E" TextWrapping="Wrap" Margin="0,10,0,14"/>
             <StackPanel Orientation="Horizontal">
-                <ComboBox Name="DialogProxyMode" Width="190" Padding="8,7" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox Name="DialogProxyAddress" Width="170" Padding="6,7" VerticalContentAlignment="Center" FlowDirection="LeftToRight"/>
+                <ComboBox Name="DialogProxyMode" Width="200" Padding="10,9" Background="#EEF1F8" BorderBrush="#C4C6D0" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox Name="DialogProxyAddress" Width="185" Padding="10,9" Background="#EEF1F8" BorderBrush="#C4C6D0" VerticalContentAlignment="Center" FlowDirection="LeftToRight"/>
             </StackPanel>
-            <TextBlock Name="DialogError" FontSize="12" Foreground="#B42318" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+            <TextBlock Name="DialogError" FontSize="12" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button Name="BtnCancel" IsCancel="True" MinWidth="85" Margin="0,0,8,0"/>
-                <Button Name="BtnSave" IsDefault="True" MinWidth="85" Background="#1570EF" BorderBrush="#1570EF" Foreground="#FFFFFF"/>
+                <Button Name="BtnSave" IsDefault="True" MinWidth="85" Background="#415F91" BorderBrush="#415F91" Foreground="#FFFFFF"/>
             </StackPanel>
         </StackPanel>
     </Border>

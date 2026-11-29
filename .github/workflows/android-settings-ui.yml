@@ -1,0 +1,103 @@
+name: Android Settings UI validation and patch
+
+on:
+  push:
+    branches:
+      - feature/android-settings-ui
+    paths:
+      - tools/package/gesher-panel-dashboard.xaml
+      - tools/package/gesher-panel-confirm.xaml
+      - tools/package/gesher-panel-message.xaml
+      - tools/package/gesher-control-panel.ps1
+      - tools/package/gesher-panel-view.ps1
+      - compat/windows/host_dialog_theme.h
+      - .github/workflows/android-settings-ui.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PowerShell scripts and render XAML controls
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
+          foreach ($name in @('dashboard','confirm','message')) {
+            $path = "tools/package/gesher-panel-$name.xaml"
+            [xml]$doc = [IO.File]::ReadAllText((Resolve-Path $path), [Text.Encoding]::UTF8)
+            $reader = [System.Xml.XmlNodeReader]::new($doc)
+            try {
+              $window = [System.Windows.Markup.XamlReader]::Load($reader)
+              if (-not ($window -is [System.Windows.Window])) { throw "$name did not load as a Window" }
+              if ($name -eq 'dashboard') {
+                foreach ($control in @('AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards')) {
+                  if ($null -eq $window.FindName($control)) { throw "Missing $control" }
+                }
+              } elseif ($name -eq 'confirm') {
+                foreach ($control in @('BtnCancel','BtnConfirm','DialogMessage','DialogTitle')) {
+                  if ($null -eq $window.FindName($control)) { throw "Missing $control" }
+                }
+              } elseif ($null -eq $window.FindName('BtnOk')) {
+                throw 'Message dialog lost its OK control'
+              }
+              Write-Host "PASS XAML view $name"
+            } finally { $reader.Close() }
+          }
+          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1')) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path "tools/package/$file"), [ref]$tokens, [ref]$errors)
+            if ($errors.Count -ne 0) { throw "$file PowerShell parser errors: $($errors | Out-String)" }
+            Write-Host "PASS PowerShell syntax $file"
+          }
+      - name: Run UI and modal behavior contracts
+        shell: powershell
+        run: |
+          tests/windows/shell/UiLocalizationChecks.ps1
+          tests/windows/shell/ControlPanelActionChecks.ps1
+          tests/windows/shell/Issue32And33Contracts.ps1
+      - name: Check native permission presentation keeps its decision contract
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $native = [IO.File]::ReadAllText((Resolve-Path 'compat/credentials/exact_alarm_dialog.inc'))
+          foreach ($required in @(
+            'GesherHostThemeInit(&state->theme, dialog)',
+            'GesherHostThemeDispose(&state->theme)',
+            'GesherHostThemeEvent(dialog, &state->theme, message, wparam, lparam, -1)',
+            'state->result = (int)index * 2 + (allowed ? 1 : 0)',
+            'SendMessageW(dialog, DM_SETDEFID, IDCANCEL, 0)'
+          )) {
+            if (-not $native.Contains($required)) { throw "Native exact-alarm contract missing: $required" }
+          }
+          Write-Host 'PASS exact-alarm dialog presentation preserves default/cancellation semantics'
+      - name: Create source-level Android Settings theme patch
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          $source = @(
+            'tools/package/gesher-panel-dashboard.xaml',
+            'tools/package/gesher-panel-confirm.xaml',
+            'tools/package/gesher-panel-message.xaml',
+            'tools/package/gesher-control-panel.ps1',
+            'compat/windows/host_dialog_theme.h',
+            'compat/credentials/exact_alarm_dialog.inc'
+          )
+          Compress-Archive -LiteralPath $source -DestinationPath artifact/gesher-android-settings-source-patch.zip -Force
+          @'
+          This artifact is a source-only UI patch, not an executable installer.
+          The native permission dialog header must be compiled into Gesher.
+          It is based on the updated gesher-runtime/gesher codebase.
+          No pull request has been created.
+          '@ | Set-Content -LiteralPath artifact/README.txt -Encoding UTF8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gesher-android-settings-source-patch
+          path: artifact/*
+          if-no-files-found: error

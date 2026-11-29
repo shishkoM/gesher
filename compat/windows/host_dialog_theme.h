@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 The Gesher Authors. SPDX-License-Identifier: Apache-2.0 */
 /*
- * Native Gesher-host dialogs. Match the Control Center's light, blue-accent
+ * Native Gesher-host dialogs. Match the Android Settings-inspired, tonal
  * surfaces without changing Windows control classes, accessibility, tab order,
  * or the default-deny behavior of permission/account prompts.
  *
@@ -41,11 +41,11 @@ static inline BOOL GesherHostHighContrast(void) {
 }
 
 static inline COLORREF GesherHostTextColor(const GesherHostTheme* theme) {
-  return theme->high_contrast ? GetSysColor(COLOR_WINDOWTEXT) : RGB(16, 24, 40);
+  return theme->high_contrast ? GetSysColor(COLOR_WINDOWTEXT) : RGB(25, 28, 32);
 }
 
 static inline COLORREF GesherHostAccentColor(const GesherHostTheme* theme) {
-  return theme->high_contrast ? GetSysColor(COLOR_HOTLIGHT) : RGB(21, 112, 239);
+  return theme->high_contrast ? GetSysColor(COLOR_HOTLIGHT) : RGB(65, 95, 145);
 }
 
 /* DWM attributes are optional: Windows 10 and non-composited desktops retain
@@ -59,7 +59,7 @@ static inline void GesherHostApplyCaption(HWND window) {
   if (set_attribute != NULL) {
     const DWORD corner = 2; /* DWMWCP_ROUND, Windows 11; ignored elsewhere. */
     const COLORREF caption = RGB(255, 255, 255);
-    const COLORREF text = RGB(16, 24, 40);
+    const COLORREF text = RGB(25, 28, 32);
     set_attribute(window, 33, &corner, sizeof(corner)); /* DWMWA_WINDOW_CORNER_PREFERENCE */
     set_attribute(window, 35, &caption, sizeof(caption)); /* DWMWA_CAPTION_COLOR */
     set_attribute(window, 36, &text, sizeof(text)); /* DWMWA_TEXT_COLOR */
@@ -70,7 +70,7 @@ static inline void GesherHostApplyCaption(HWND window) {
 static inline void GesherHostThemeInit(GesherHostTheme* theme, HWND window) {
   theme->high_contrast = GesherHostHighContrast();
   theme->surface = theme->high_contrast ? NULL : CreateSolidBrush(RGB(255, 255, 255));
-  theme->input = theme->high_contrast ? NULL : CreateSolidBrush(RGB(249, 250, 251));
+  theme->input = theme->high_contrast ? NULL : CreateSolidBrush(RGB(247, 248, 255));
   GesherHostApplyCaption(window);
 }
 
@@ -144,13 +144,13 @@ static inline void GesherHostDrawButton(const DRAWITEMSTRUCT* item,
     ink = GetSysColor(disabled ? COLOR_GRAYTEXT
                              : primary ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT);
   } else {
-    fill = disabled ? RGB(242, 244, 247)
-        : primary ? (pressed ? RGB(23, 92, 211) : RGB(21, 112, 239))
-                  : (pressed ? RGB(242, 244, 247) : RGB(255, 255, 255));
+    fill = disabled ? RGB(238, 241, 248)
+        : primary ? (pressed ? RGB(40, 71, 119) : RGB(65, 95, 145))
+                  : (pressed ? RGB(238, 241, 248) : RGB(255, 255, 255));
     border = primary && !disabled ? fill
-        : focused && !disabled ? GesherHostAccentColor(theme) : RGB(208, 213, 221);
-    ink = disabled ? RGB(152, 162, 179)
-        : primary ? RGB(255, 255, 255) : RGB(52, 64, 84);
+        : focused && !disabled ? GesherHostAccentColor(theme) : RGB(196, 198, 208);
+    ink = disabled ? RGB(116, 119, 127)
+        : primary ? RGB(255, 255, 255) : RGB(68, 71, 78);
   }
   /* Paint the corners outside the rounded shape with the dialog surface. */
   FillRect(item->hDC, &item->rcItem, GesherHostSurface(theme));
@@ -227,7 +227,7 @@ static inline INT_PTR GesherHostThemeEvent(HWND dialog, GesherHostTheme* theme,
         && GetDlgCtrlID((HWND)lparam) == brand_id
         ? GesherHostAccentColor(theme) : GesherHostTextColor(theme));
     SetBkColor(dc, theme->high_contrast ? GetSysColor(COLOR_WINDOW)
-               : input ? RGB(249, 250, 251) : RGB(255, 255, 255));
+               : input ? RGB(247, 248, 255) : RGB(255, 255, 255));
     return (INT_PTR)(input ? GesherHostInput(theme) : GesherHostSurface(theme));
   }
   if (message == WM_DRAWITEM && lparam != 0) {
