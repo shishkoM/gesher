@@ -38,7 +38,7 @@ try {
         }
     }
     $manager = [IO.File]::ReadAllText((Join-Path $root 'app/java/com/gesher/server/NotificationManagerService.java'))
-    $host = [IO.File]::ReadAllText((Join-Path $root 'app/java/com/gesher/server/WindowsHost.java'))
+    $windowsHostSource = [IO.File]::ReadAllText((Join-Path $root 'app/java/com/gesher/server/WindowsHost.java'))
     $bridge = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/notifications.cc'))
     $renderer = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/android_heads_up.cc'))
     $cmake = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/windows.cmake'))
@@ -50,7 +50,7 @@ try {
     }
     foreach ($token in @('nativeShowAndroidHeadsUp','nativeDismissAndroidHeadsUp',
                          'nativeClearAndroidHeadsUps','nativeRemoveToastIfLaunch')) {
-        if (-not $host.Contains($token)) { throw "WindowsHost interface missing: $token" }
+        if (-not $windowsHostSource.Contains($token)) { throw "WindowsHost interface missing: $token" }
     }
     foreach ($token in @('Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp',
                          'Java_com_gesher_server_WindowsHost_nativeDismissAndroidHeadsUp',
