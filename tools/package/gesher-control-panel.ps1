@@ -2596,11 +2596,31 @@ $script:OnAppLaunch = {
 
 # Standalone Android App Info UI; existing special access remains functional.
 . (Join-Path $here 'gesher-android-appinfo.ps1')
-$script:OnAppDetails = {
-    param($pkg)
+# A WPF routed click must never let an App Info fault terminate the entire
+# Control Center. Record the detailed failure and show a non-fatal error popup.
+function Invoke-PanelAppInfoSafely([string]$pkg) {
     if ($script:IsBusy -or $script:ShowingAppInfo) { return }
     $script:ShowingAppInfo = $true
-    try { Show-AndroidAppInfoWindow $pkg } finally { $script:ShowingAppInfo = $false }
+    try {
+        Show-AndroidAppInfoWindow $pkg
+    } catch {
+        $failure = $_
+        Write-PanelLog "Android App Info failed for '$pkg': $($failure | Out-String)"
+        try {
+            Show-ModernMessageDialog -Title (Get-GesherText 'android_app_settings') -Message (
+                (Get-GesherText 'android_app_info_open_error') + [Environment]::NewLine +
+                [string]$failure.Exception.Message
+            ) -IsError $true
+        } catch {
+            Write-PanelLog "Android App Info error dialog also failed: $($_.Exception)"
+        }
+    } finally {
+        $script:ShowingAppInfo = $false
+    }
+}
+$script:OnAppDetails = {
+    param($pkg)
+    Invoke-PanelAppInfoSafely ([string]$pkg)
 }
 
 $script:OnAppUninstall = {
