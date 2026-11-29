@@ -2834,6 +2834,8 @@ $homeSearchHint = $window.FindName('AndroidHomeSearchHint')
 $script:AndroidRoutes = @(
     @{ Key='device'; Id='Device'; Label='android_device'; Match='runtime device start stop מכשיר הפעלה' },
     @{ Key='apps'; Id='Apps'; Label='android_all_apps'; Match='applications apps permissions אפליקציות הרשאות' },
+    @{ Key='battery'; Id='Battery'; Label='android_battery'; Match='battery power percent charging סוללה טעינה אחוזים' },
+    @{ Key='bluetooth'; Id='Bluetooth'; Label='android_bluetooth'; Match='bluetooth paired wireless radio בלוטוס התקנים צימוד' },
     @{ Key='google'; Id='Google'; Label='android_google'; Match='microg google accounts גוגל חשבונות' },
     @{ Key='store'; Id='Store'; Label='android_store'; Match='aurora store חנות' },
     @{ Key='camera'; Id='Camera'; Label='android_camera'; Match='camera images מצלמה תמונות' },
@@ -2876,6 +2878,55 @@ function Update-AndroidHomeApps {
     $homeSearchHint.Visibility = if ($searchTerm) { 'Collapsed' } else { 'Visible' }
 }
 
+$script:AndroidHostPrefs = Get-AndroidUiPreferences $root
+$script:AndroidHostSnapshot = $null
+$script:AndroidHostLastRead = [DateTime]::MinValue
+
+function Update-AndroidHostIndicators([switch]$Force) {
+    $now = [DateTime]::Now
+    if (-not $Force -and ($now - $script:AndroidHostLastRead).TotalSeconds -lt 12) { return }
+    $script:AndroidHostLastRead = $now
+    try { $snap = Get-AndroidHostSnapshot }
+    catch {
+        Write-PanelLog "android host status: $($_.Exception.Message)"
+        return
+    }
+    $script:AndroidHostSnapshot = $snap
+    $batteryRoot = $window.FindName('AndroidBatteryRoot')
+    $batteryDetail = $window.FindName('AndroidBatteryDetailPercent')
+    $batteryStatus = $window.FindName('AndroidBatteryDetailStatus')
+    if ($snap.BatteryAvailable) {
+        $batteryRoot.Visibility = 'Visible'
+        $window.FindName('AndroidBatteryFill').Width = 17.0 * ($snap.BatteryPercent / 100.0)
+        $window.FindName('AndroidBatteryPercent').Text = "$($snap.BatteryPercent)%"
+        $window.FindName('AndroidBatteryPercent').Visibility =
+            if ($script:AndroidHostPrefs.ShowBatteryPercent) { 'Visible' } else { 'Collapsed' }
+        $window.FindName('AndroidChargingGlyph').Visibility =
+            if ($snap.Charging) { 'Visible' } else { 'Collapsed' }
+        $batteryDetail.Text = "$($snap.BatteryPercent)%"
+        $batteryStatus.Text = Get-GesherText $(if ($snap.Charging) { 'android_battery_charging' } else { 'android_battery_discharging' })
+    } else {
+        $batteryRoot.Visibility = 'Collapsed'
+        $batteryDetail.Text = '—'
+        $batteryStatus.Text = Get-GesherText 'android_battery_no_battery'
+    }
+    $wifiIcon = $window.FindName('AndroidWiFiIcon')
+    $ethernetIcon = $window.FindName('AndroidEthernetIcon')
+    $offlineIcon = $window.FindName('AndroidOfflineIcon')
+    $wifiIcon.Visibility = if ($snap.Network -eq 'wifi') { 'Visible' } else { 'Collapsed' }
+    $ethernetIcon.Visibility = if ($snap.Network -eq 'ethernet') { 'Visible' } else { 'Collapsed' }
+    $offlineIcon.Visibility = if ($snap.Network -eq 'offline') { 'Visible' } else { 'Collapsed' }
+    if ($snap.Network -eq 'wifi') {
+        # The number of illuminated arcs follows the actual WLAN signal quality.
+        $window.FindName('AndroidWifiHigh').Opacity = if ($snap.WifiSignal -ge 67) { 1.0 } else { 0.2 }
+        $window.FindName('AndroidWifiMid').Opacity = if ($snap.WifiSignal -ge 34) { 1.0 } else { 0.2 }
+        $window.FindName('AndroidWifiLow').Opacity = 1.0
+        $wifiIcon.ToolTip = "Wi-Fi: $($snap.WifiSignal)%"
+    }
+    $bluetoothStatus = $window.FindName('AndroidBluetoothStatus')
+    $bluetoothStatus.Text = Get-GesherText $(if ($snap.BluetoothRadio) { 'android_bluetooth_available' } else { 'android_bluetooth_no_radio' })
+}
+
 function Update-AndroidClock {
     $now = [DateTime]::Now
     ($window.FindName('AndroidHomeClock')).Text = $now.ToString('HH:mm')
@@ -2884,6 +2935,7 @@ function Update-AndroidClock {
         [Globalization.CultureInfo]::GetCultureInfo('en-US')
     }
     ($window.FindName('AndroidHomeDate')).Text = $now.ToString('dddd, d MMMM', $culture)
+    Update-AndroidHostIndicators
 }
 
 function Set-AndroidCategory([string] $page) {
@@ -2918,7 +2970,7 @@ function Set-AndroidCategory([string] $page) {
 }
 
 function Show-AndroidScreen([string] $page) {
-    if ($page -notin @('home','settings','device','apps','allapps','google','store','camera','updates','about')) {
+    if ($page -notin @('home','settings','device','apps','allapps','battery','bluetooth','google','store','camera','updates','about')) {
         throw "Invalid Android Settings destination: $page"
     }
     $script:AndroidPage = $page
@@ -2927,7 +2979,9 @@ function Show-AndroidScreen([string] $page) {
     $categoryList.Visibility = if ($page -eq 'settings') { 'Visible' } else { 'Collapsed' }
     $detailHost.Visibility = if ($page -notin @('home','settings')) { 'Visible' } else { 'Collapsed' }
     $appsOverview.Visibility = if ($page -eq 'apps') { 'Visible' } else { 'Collapsed' }
-    $panelScroll.Visibility = if ($page -notin @('home','settings','apps')) { 'Visible' } else { 'Collapsed' }
+    $window.FindName('AndroidBatteryPage').Visibility = if ($page -eq 'battery') { 'Visible' } else { 'Collapsed' }
+    $window.FindName('AndroidBluetoothPage').Visibility = if ($page -eq 'bluetooth') { 'Visible' } else { 'Collapsed' }
+    $panelScroll.Visibility = if ($page -notin @('home','settings','apps','battery','bluetooth')) { 'Visible' } else { 'Collapsed' }
 
     if ($page -eq 'home') {
         Update-AndroidHomeApps
@@ -2942,6 +2996,10 @@ function Show-AndroidScreen([string] $page) {
     } elseif ($page -eq 'allapps') {
         $pageTitle.Text = Get-GesherText 'android_see_all_apps'
         Set-AndroidCategory 'apps'
+    } elseif ($page -in @('battery','bluetooth')) {
+        $key = if ($page -eq 'battery') { 'android_battery' } else { 'android_bluetooth' }
+        $pageTitle.Text = Get-GesherText $key
+        Update-AndroidHostIndicators -Force
     } else {
         $route = $script:AndroidRoutes | Where-Object { $_.Key -eq $page } | Select-Object -First 1
         $pageTitle.Text = Get-GesherText $route.Label
@@ -3007,6 +3065,24 @@ foreach ($route in $script:AndroidRoutes) {
 }
 $homeSearch.Add_TextChanged({ Update-AndroidHomeApps })
 $settingsSearch.Add_TextChanged({ Update-AndroidSettingsSearch })
+$batteryPercentSwitch = $window.FindName('AndroidShowBatteryPercentage')
+$batteryPercentSwitch.IsChecked = [bool]$script:AndroidHostPrefs.ShowBatteryPercent
+$batteryPercentSwitch.Add_Checked({
+    $script:AndroidHostPrefs.ShowBatteryPercent = $true
+    Set-AndroidBatteryPreference $script:AndroidHostPrefs.File $true
+    Update-AndroidHostIndicators -Force
+})
+$batteryPercentSwitch.Add_Unchecked({
+    $script:AndroidHostPrefs.ShowBatteryPercent = $false
+    Set-AndroidBatteryPreference $script:AndroidHostPrefs.File $false
+    Update-AndroidHostIndicators -Force
+})
+($window.FindName('AndroidBluetoothOpenWindows')).Add_Click({
+    try { Start-Process -FilePath 'explorer.exe' -ArgumentList 'ms-settings:bluetooth' }
+    catch { Write-PanelLog "open Windows Bluetooth: $($_.Exception.Message)" }
+})
+($window.FindName('AndroidBluetoothRefresh')).Add_Click({ Update-AndroidHostIndicators -Force })
+
 $window.Add_PreviewKeyDown({
     param($sender,$e)
     if ($e.Key -ne [System.Windows.Input.Key]::Escape -or $script:AndroidPage -eq 'home') { return }
