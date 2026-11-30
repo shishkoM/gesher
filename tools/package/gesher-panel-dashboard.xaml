@@ -309,7 +309,7 @@
         <Style x:Key="AndroidLauncherTile" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="6,8"/>
+            <Setter Property="Padding" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -642,11 +642,15 @@
                             <DataTemplate>
                                 <Button Style="{StaticResource AndroidLauncherTile}"
                                         Tag="{Binding Package}"
-                                        Width="80" Height="108"
+                                        Width="82" Height="126"
                                         ToolTip="{Binding Label}"
                                         AutomationProperties.Name="{Binding Label}">
-                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Border Width="61" Height="61" CornerRadius="20"
+                                    <Grid Width="78" Height="120" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="70"/>
+                                            <RowDefinition Height="50"/>
+                                        </Grid.RowDefinitions>
+                                        <Border Grid.Row="0" Width="61" Height="61" CornerRadius="20"
                                                 BorderBrush="#66FFFFFF" BorderThickness="1"
                                                 HorizontalAlignment="Center">
                                             <Border.Style>
@@ -692,12 +696,14 @@
                                                 </Path>
                                             </Grid>
                                         </Border>
-                                        <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="Medium"
-                                                   Foreground="#26344D" Width="78"
+                                        <!-- Bounded two-line caption; long RTL/LTR names cannot overlap adjacent tiles. -->
+                                        <TextBlock Grid.Row="1" Text="{Binding Label}" FontSize="11.5" FontWeight="Medium"
+                                                   Foreground="#26344D" Width="76" Height="43"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Top"
                                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                   MaxHeight="34" TextWrapping="Wrap"
-                                                   Margin="0,7,0,0"/>
-                                    </StackPanel>
+                                                   TextWrapping="Wrap" LineHeight="16" LineStackingStrategy="BlockLineHeight"
+                                                   Margin="0,3,0,0"/>
+                                    </Grid>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
