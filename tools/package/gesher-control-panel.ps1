@@ -3057,11 +3057,13 @@ $detailHost = $window.FindName('AndroidSettingsDetail')
 $pageTitle = $window.FindName('AndroidSettingsPageTitle')
 $settingsSearch = $window.FindName('AndroidSettingsSearch')
 $settingsSearchHint = $window.FindName('AndroidSettingsSearchPlaceholder')
+$settingsClearSearch = $window.FindName('AndroidSettingsClearSearch')
 $settingsNoMatches = $window.FindName('AndroidSettingsNoMatches')
 $appsOverview = $window.FindName('AndroidAppsOverview')
 $androidAppsCount = $window.FindName('AndroidAppsCount')
 $homeSearch = $window.FindName('AndroidHomeSearch')
 $homeSearchHint = $window.FindName('AndroidHomeSearchHint')
+$homeClearSearch = $window.FindName('AndroidHomeClearSearch')
 
 $script:AndroidRoutes = @(
     @{ Key='device'; Id='Device'; Label='android_device'; Match='runtime device start stop מכשיר הפעלה' },
@@ -3110,6 +3112,7 @@ function Update-AndroidHomeApps {
     $androidAppsCount.Text = ('{0} {1}' -f @($script:ViewState.AppItems).Count,
         (Get-GesherText 'android_apps_count_suffix'))
     $homeSearchHint.Visibility = if ($searchTerm) { 'Collapsed' } else { 'Visible' }
+    $homeClearSearch.Visibility = if ($searchTerm) { 'Visible' } else { 'Collapsed' }
 }
 
 $script:AndroidHostPrefs = Get-AndroidUiPreferences $root
@@ -3313,6 +3316,7 @@ function Go-AndroidBack {
 function Update-AndroidSettingsSearch {
     $query = ([string]$settingsSearch.Text).Trim()
     $settingsSearchHint.Visibility = if ($query) { 'Collapsed' } else { 'Visible' }
+    $settingsClearSearch.Visibility = if ($query) { 'Visible' } else { 'Collapsed' }
     $found = 0
     foreach ($route in $script:AndroidRoutes) {
         $button = $window.FindName("SettingsNav$($route.Id)")
@@ -3370,6 +3374,8 @@ foreach ($route in $script:AndroidRoutes) {
         Show-AndroidScreen ([string]$sender.Tag)
     })
 }
+$homeClearSearch.Add_Click({ $homeSearch.Clear(); [void]$homeSearch.Focus() })
+$settingsClearSearch.Add_Click({ $settingsSearch.Clear(); [void]$settingsSearch.Focus() })
 $homeSearch.Add_TextChanged({ Update-AndroidHomeApps })
 $settingsSearch.Add_TextChanged({ Update-AndroidSettingsSearch })
 # The native renderer and Settings both read HKCU (one desktop-user preference).
@@ -3428,6 +3434,7 @@ Update-AndroidClock
 Show-AndroidScreen 'home'
 $script:LiveTimer.Add_Tick({
     if ($script:AndroidPage -eq 'home') { Update-AndroidClock }
+    elseif ($script:AndroidPage -in @('battery','bluetooth')) { Update-AndroidHostIndicators }
     if ($script:AndroidPage -eq 'recents' -and [DateTime]::UtcNow -ge $script:AndroidRecentRefreshAt) {
         Update-AndroidRecentApps
     }

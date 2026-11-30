@@ -655,6 +655,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="35"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Path Grid.Column="0" Data="M 11,1 A 10,10 0 1 1 10.99,1 M 19,19 L 25,25"
                           Stroke="#53627D" StrokeThickness="2" Width="23" Height="23"
@@ -670,6 +671,11 @@
                                    IsHitTestVisible="False" FontSize="16"
                                    Foreground="#6A7690" VerticalAlignment="Center"/>
                     </Grid>
+                    <Button Name="AndroidHomeClearSearch" Grid.Column="2" Style="{StaticResource AndroidNavigationButton}"
+                            Content="&#x2715;" MinWidth="44" MinHeight="44" Padding="6"
+                            Background="Transparent" Foreground="#53627D" Visibility="Collapsed"
+                            ToolTip="{DynamicResource Text_cp_apps_search_clear}"
+                            AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"/>
                 </Grid>
             </Border>
         </Grid>
@@ -701,7 +707,7 @@
                 <StackPanel MaxWidth="500" Margin="12,4,12,20">
                     <Border Background="#EDF0F8" CornerRadius="28" Margin="4,0,4,14">
                         <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
                             <TextBlock Text="&#x2315;" FontSize="26" Foreground="#565E72" Grid.Column="0"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <TextBox Name="AndroidSettingsSearch" Grid.Column="1" BorderThickness="0"
@@ -710,6 +716,12 @@
                             <TextBlock Name="AndroidSettingsSearchPlaceholder" Text="{DynamicResource Text_android_search}"
                                        Grid.Column="1" Margin="3,0,0,0" IsHitTestVisible="False" FontSize="16"
                                        Foreground="#707786" VerticalAlignment="Center"/>
+                            <Button Name="AndroidSettingsClearSearch" Grid.Column="2"
+                                    Style="{StaticResource AndroidNavigationButton}" Content="&#x2715;"
+                                    MinWidth="44" MinHeight="44" Padding="6" Background="Transparent"
+                                    Foreground="#53627D" Visibility="Collapsed"
+                                    ToolTip="{DynamicResource Text_cp_apps_search_clear}"
+                                    AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"/>
                         </Grid>
                     </Border>
                     <TextBlock Text="{DynamicResource Text_android_settings_general}" FontSize="13" FontWeight="SemiBold"
