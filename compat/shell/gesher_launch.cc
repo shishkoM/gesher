@@ -1376,7 +1376,7 @@ bool CreateInstallControls(HWND dialog, InstallDialog* state) {
   HWND cancel = GesherHostControl(dialog, 0, L"BUTTON", state->cancel.c_str(),
                                   WS_TABSTOP | BS_OWNERDRAW, IDCANCEL, 148, buttons_y, 76, 30);
   HWND accept = GesherHostControl(dialog, 0, L"BUTTON", state->accept.c_str(),
-                                  WS_TABSTOP | BS_OWNERDRAW, state->confirm ? IDOK : kOpenId, 208,
+                                  WS_TABSTOP | BS_OWNERDRAW, state->confirm ? IDOK : kOpenId, 232,
                                   buttons_y, 82, 30);
   if (!cancel || !accept) return false;
   GesherHostSetFont(heading, &state->heading_font, 145, FW_SEMIBOLD);
