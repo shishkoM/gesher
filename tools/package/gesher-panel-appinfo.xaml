@@ -155,7 +155,7 @@
                             <TextBlock Text="{DynamicResource Text_android_app_data}" FontSize="16"
                                        Foreground="#273142"/>
                             <TextBlock Name="AppInfoDataSize" Grid.Column="1" Text="…"
-                                       Foreground="#677487" FontSize="15"/>
+                                       Foreground="#53647C" FontSize="15"/>
                         </Grid>
                         <Grid Margin="0,0,0,13">
                             <Grid.ColumnDefinitions>
@@ -164,7 +164,7 @@
                             <TextBlock Text="{DynamicResource Text_android_app_cache}" FontSize="16"
                                        Foreground="#273142"/>
                             <TextBlock Name="AppInfoCacheSize" Grid.Column="1" Text="…"
-                                       Foreground="#677487" FontSize="15"/>
+                                       Foreground="#53647C" FontSize="15"/>
                         </Grid>
                         <Button Name="AppInfoClearCache"
                                 Content="{DynamicResource Text_android_clear_cache}"
@@ -194,7 +194,7 @@
                 <TextBlock Name="AppInfoResult" Foreground="#58687C"
                            TextWrapping="Wrap" FontSize="12" Margin="12,15,12,0"/>
                 <TextBlock Text="{DynamicResource Text_android_app_details_note}"
-                           Foreground="#6A7587" TextWrapping="Wrap"
+                           Foreground="#536277" TextWrapping="Wrap"
                            FontSize="12" Margin="12,15,12,0"/>
             </StackPanel>
         </ScrollViewer>
