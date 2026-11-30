@@ -225,6 +225,19 @@ jobs:
             if (-not $native.Contains($required)) { throw "Native exact-alarm contract missing: $required" }
           }
           Write-Host 'PASS exact-alarm dialog presentation preserves default/cancellation semantics'
+      - name: Render phone-width WPF screenshots for visual Android comparison
+        shell: powershell
+        continue-on-error: true
+        run: |
+          tools/ui-preview/render-material-screens.ps1 -OutputDirectory "$env:RUNNER_TEMP/material-screens"
+          New-Item -ItemType Directory -Path material-screens -Force | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/material-screens/*.png" material-screens/ -ErrorAction Stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gesher-material-visual-snapshots
+          path: material-screens/*.png
+          if-no-files-found: ignore
       - name: Create source-level Android Settings theme patch
         shell: powershell
         run: |
