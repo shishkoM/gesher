@@ -6,6 +6,7 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="{DynamicResource PanelFlowDirection}"
         FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="#F7F8FF"
         AllowDrop="True">
     <Window.Resources>
@@ -13,6 +14,7 @@
         <Style TargetType="Button">
             <Setter Property="Padding" Value="16,10"/>
             <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="MinWidth" Value="48"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -267,6 +269,7 @@
                     <TextBlock Text="{DynamicResource Text_cp_android_welcome}" FontSize="13" Foreground="#74777F"/>
                     <TextBlock Text="{DynamicResource Text_brand}" FontSize="30" FontWeight="SemiBold" Foreground="#191C20" Margin="0,2,0,24"/>
                     <Button Name="BtnHomeSettings" HorizontalContentAlignment="Left" Background="#E1E9F4"
+                            AutomationProperties.Name="{DynamicResource Text_cp_android_settings}"
                             BorderThickness="0" Padding="18,17" Margin="0,0,0,26">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#x2699;" FontFamily="Segoe UI Symbol" FontSize="27" Foreground="#284777"
@@ -587,7 +590,7 @@
                         <ColumnDefinition Width="48"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Button Name="BtnAppInfoBack" Grid.Column="0" Content="&#x2190;" FontSize="25" FontWeight="Normal"
+                    <Button Name="BtnAppInfoBack" Grid.Column="0" Content="&#x2190;" MinWidth="48" FontSize="25" FontWeight="Normal"
                             Background="Transparent" BorderThickness="0" Padding="6" MinHeight="44"
                             ToolTip="{DynamicResource Text_cp_android_back}" AutomationProperties.Name="{DynamicResource Text_cp_android_back}"/>
                     <TextBlock Grid.Column="1" Text="{DynamicResource Text_cp_btn_app_info}" FontSize="23"
@@ -618,7 +621,7 @@
                                             <Button Name="BtnOpenRecent" Grid.Column="0" Tag="{Binding}" Background="Transparent"
                                                     BorderThickness="0" Padding="12,14" HorizontalContentAlignment="Left">
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" Foreground="#191C20" FontSize="16"
+                                                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" Foreground="#191C20" FontSize="16"
                                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Text="{DynamicResource Text_brand}" Foreground="#74777F" FontSize="12" Margin="0,4,0,0"/>
                                                 </StackPanel>
