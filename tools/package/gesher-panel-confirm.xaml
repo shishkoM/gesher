@@ -77,7 +77,7 @@
         <Style TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="Foreground" Value="#191C20"/>
             <Setter Property="Template">
                 <Setter.Value>

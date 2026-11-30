@@ -16,12 +16,14 @@
             <Setter Property="Padding" Value="14,15"/>
             <Setter Property="MinHeight" Value="52"/>
             <Setter Property="MinWidth" Value="48"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Name="Surface" Background="{TemplateBinding Background}"
-                                Padding="{TemplateBinding Padding}" CornerRadius="20">
+                                Padding="{TemplateBinding Padding}" CornerRadius="20"
+                                BorderBrush="Transparent" BorderThickness="2">
                             <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -30,6 +32,7 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="#D7E3F5"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#415F91"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Surface" Property="Opacity" Value="0.4"/>
@@ -42,7 +45,7 @@
         <Style TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="Foreground" Value="#191C20"/>
             <Setter Property="Template">
                 <Setter.Value>
