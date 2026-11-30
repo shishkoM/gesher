@@ -621,7 +621,7 @@
                                             <Button Name="BtnOpenRecent" Grid.Column="0" Tag="{Binding}" Background="Transparent"
                                                     BorderThickness="0" Padding="12,14" HorizontalContentAlignment="Left">
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" Foreground="#191C20" FontSize="16"
+                                                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Foreground="#191C20" FontSize="16"
                                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Text="{DynamicResource Text_brand}" Foreground="#74777F" FontSize="12" Margin="0,4,0,0"/>
                                                 </StackPanel>
