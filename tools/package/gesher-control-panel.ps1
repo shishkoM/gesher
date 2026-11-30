@@ -3446,9 +3446,24 @@ $batteryPercentSwitch.Add_Unchecked({
 
 $window.Add_PreviewKeyDown({
     param($sender,$e)
-    if ($e.Key -ne [System.Windows.Input.Key]::Escape -or
-        ($script:AndroidPage -eq 'home' -and -not $script:InlineAppInfoState)) { return }
-    if ([System.Windows.Input.Keyboard]::FocusedElement -is [System.Windows.Controls.TextBox]) { return }
+    if ($e.Key -ne [System.Windows.Input.Key]::Escape) { return }
+    $focused = [System.Windows.Input.Keyboard]::FocusedElement
+    if ($focused -is [System.Windows.Controls.TextBox]) {
+        # Android back from a search field clears the query first. Other text
+        # inputs retain their edits, preserving native WPF text editing.
+        if ($focused -eq $homeSearch -or $focused -eq $settingsSearch -or
+            $focused -eq $script:AppSearchView.Box) {
+            if ($focused.Text) {
+                $focused.Clear()
+                $e.Handled = $true
+                return
+            }
+            [void][System.Windows.Input.Keyboard]::ClearFocus()
+        } else {
+            return
+        }
+    }
+    if ($script:AndroidPage -eq 'home' -and -not $script:InlineAppInfoState) { return }
     Go-AndroidBack
     $e.Handled = $true
 })

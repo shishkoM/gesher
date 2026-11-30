@@ -784,7 +784,7 @@
                                     AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"/>
                         </Grid>
                     </Border>
-                    <TextBlock Name="AndroidSettingsGeneralHeader" Text="{DynamicResource Text_android_settings_general}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Name="AndroidSettingsGeneralHeader" Text="{DynamicResource Text_android_settings_general}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
                                Foreground="#405F93" Margin="16,8,0,8"/>
                     <Border Name="AndroidSettingsGeneralGroup" Background="Transparent" CornerRadius="27" Padding="5" Margin="2,0,2,4">
                         <StackPanel>
@@ -980,7 +980,7 @@
                     </Button>
                         </StackPanel>
                     </Border>
-                    <TextBlock Name="AndroidSettingsSystemHeader" Text="{DynamicResource Text_android_settings_system}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Name="AndroidSettingsSystemHeader" Text="{DynamicResource Text_android_settings_system}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
                                Foreground="#405F93" Margin="16,18,0,8"/>
                     <Border Name="AndroidSettingsSystemGroup" Background="Transparent" CornerRadius="27" Padding="5" Margin="2,0,2,4">
                         <StackPanel>
@@ -1476,13 +1476,18 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,5,0">
                                             <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" FontSize="15" FontWeight="SemiBold"
-                                                       Foreground="#222B3A" TextTrimming="CharacterEllipsis"/>
+                                                       Foreground="#222B3A" TextTrimming="CharacterEllipsis"
+                                                       MaxHeight="42" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding Package}" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
                                                        TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="26"
-                                                   Foreground="#647386" FlowDirection="LeftToRight"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="2" Data="M8,4 L15,12 L8,20"
+                                              Stroke="#53647C" StrokeThickness="2.2" StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="16" Height="24" Stretch="Uniform"
+                                              FlowDirection="{DynamicResource PanelFlowDirection}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              IsHitTestVisible="False"/>
                                     </Grid>
                                 </Button>
                             </DataTemplate>
