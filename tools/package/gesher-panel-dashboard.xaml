@@ -474,6 +474,38 @@
             <Setter Property="Foreground" Value="#8C1D18"/>
             <Setter Property="BorderBrush" Value="#8C1D18"/>
         </Style>
+        <!-- Lightweight Android scrollbar: native WPF Track preserves wheel, drag and keyboard scrolling. -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Width="{TemplateBinding Width}" Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False"
+                                                  IsTabStop="False" Background="Transparent" Opacity="0"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb MinHeight="26" Cursor="SizeNS">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="#7B899F" CornerRadius="3" Margin="2,0"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False"
+                                                  IsTabStop="False" Background="Transparent" Opacity="0"/>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- A launcher and genuine Settings navigation. Original app/business logic remains in the detail view. -->
@@ -571,7 +603,7 @@
                 <TextBlock Name="AndroidHomeDate" FontSize="14" Foreground="#40516B"
                            Margin="3,-2,0,4"/>
             </StackPanel>
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+            <ScrollViewer PanningMode="VerticalOnly" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled" Margin="10,0,10,4">
                 <StackPanel>
                     <ItemsControl Name="AndroidHomeApps" HorizontalAlignment="Stretch">
@@ -704,7 +736,7 @@
                           Stretch="Uniform" Fill="#AC356D" Width="22" Height="22"/>
                 </Button>
             </Grid>
-            <ScrollViewer Name="AndroidSettingsCategories" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+            <ScrollViewer PanningMode="VerticalOnly" Name="AndroidSettingsCategories" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel MaxWidth="500" Margin="12,4,12,20">
                     <Border Background="#EDF0F8" CornerRadius="28" Margin="4,0,4,14">
@@ -1006,7 +1038,7 @@
                 </StackPanel>
             </ScrollViewer>
             <Grid Name="AndroidSettingsDetail" Grid.Row="1" Visibility="Collapsed">
-                <ScrollViewer Name="AndroidNotificationsPage" Visibility="Collapsed"
+                <ScrollViewer PanningMode="VerticalOnly" Name="AndroidNotificationsPage" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="20,16,20,22">
                         <Border Background="#E5ECFC" CornerRadius="27" Padding="22,24" Margin="0,0,0,16">
@@ -1033,7 +1065,7 @@
                                    Foreground="#586679" TextWrapping="Wrap" Margin="12,16,12,0"/>
                     </StackPanel>
                 </ScrollViewer>
-                <ScrollViewer Name="AndroidBatteryPage" Visibility="Collapsed"
+                <ScrollViewer PanningMode="VerticalOnly" Name="AndroidBatteryPage" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,20,24,20">
                         <Border Background="#E4EBF7" CornerRadius="28" Padding="22,26" Margin="0,0,0,18">
@@ -1057,7 +1089,7 @@
                     </StackPanel>
                 </ScrollViewer>
                 <!-- Preserve v0.3.5 PC-storage controls and their original code-behind names. -->
-                <ScrollViewer Name="AndroidStoragePage" Visibility="Collapsed"
+                <ScrollViewer PanningMode="VerticalOnly" Name="AndroidStoragePage" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="20,16,20,24">
                         <Border Background="#E6EAF9" CornerRadius="27" Padding="22,24" Margin="0,0,0,16">
@@ -1084,7 +1116,7 @@
                                    Foreground="#586679" TextWrapping="Wrap" Margin="12,17,12,0"/>
                     </StackPanel>
                 </ScrollViewer>
-                <ScrollViewer Name="AndroidBluetoothPage" Visibility="Collapsed"
+                <ScrollViewer PanningMode="VerticalOnly" Name="AndroidBluetoothPage" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="20,16,20,22">
                         <Border Background="#E5ECFC" CornerRadius="27" Padding="22" Margin="0,0,0,14">
@@ -1110,7 +1142,7 @@
                     </StackPanel>
                 </ScrollViewer>
                 <!-- Android Settings > Apps, with install and app management kept inside Settings. -->
-                <ScrollViewer Name="AndroidAppsOverview" Visibility="Collapsed"
+                <ScrollViewer PanningMode="VerticalOnly" Name="AndroidAppsOverview" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="18,12,18,20">
@@ -1205,7 +1237,7 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
-    <ScrollViewer Name="PanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer PanningMode="VerticalOnly" Name="PanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <!-- Bound the first measure too, before SizeChanged adjusts the viewport. -->
     <Grid Name="PanelLayout" Margin="8,4,8,12" MinHeight="500" Height="620">
         <Grid.RowDefinitions>
@@ -1237,7 +1269,7 @@
             </StackPanel>
         </Border>
 
-        <ScrollViewer Name="UpperCardsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <ScrollViewer PanningMode="VerticalOnly" Name="UpperCardsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel Name="UpperCards">
         <!-- Services Cards (Google Play & Aurora Store) -->
         <StackPanel Name="ServicesCards" Margin="0,0,0,16">
@@ -1390,7 +1422,7 @@
                                   VirtualizingPanel.ScrollUnit="Pixel">
                         <ItemsControl.Template>
                             <ControlTemplate TargetType="ItemsControl">
-                                <ScrollViewer Name="AppsViewport" CanContentScroll="True"
+                                <ScrollViewer PanningMode="VerticalOnly" Name="AppsViewport" CanContentScroll="True"
                                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <ItemsPresenter Name="ItemsPresenter"/>
                                 </ScrollViewer>
@@ -1478,7 +1510,7 @@
             <TextBlock Grid.Row="0" Text="{DynamicResource Text_android_recents}"
                        FontSize="27" FontWeight="SemiBold" Foreground="#26344D" Margin="8,4,0,16"/>
             <Grid Grid.Row="1">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl Name="AndroidRecentWindows">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
