@@ -37,24 +37,25 @@ static BOOL PermissionCreateControls(HWND dialog, PermissionDialogState* state) 
   DWORD reading = rtl ? WS_EX_RTLREADING : 0;
   DWORD alignment = rtl ? SS_RIGHT : SS_LEFT;
   HWND brand = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language, "brand"),
-      alignment, PERMISSION_BRAND, 16, 10, 218, 14);
+      alignment | SS_NOPREFIX, PERMISSION_BRAND, 16, 12, 268, 16);
   HWND heading = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language, "permission_heading"),
-      alignment, PERMISSION_HEADING, 16, 28, 218, 24);
+      alignment | SS_NOPREFIX, PERMISSION_HEADING, 16, 33, 268, 28);
   HWND app = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language, "permission_app"),
-      alignment, -1, 16, 58, 218, 14);
+      alignment | SS_NOPREFIX, -1, 16, 70, 268, 16);
   // The authenticated package ID has its own LTR control, without bidi isolates.
   HWND package = PermissionControl(dialog, WS_EX_LTRREADING, L"EDIT", state->package_name,
-      ES_READONLY | ES_AUTOHSCROLL | ES_LEFT | WS_BORDER | WS_TABSTOP, PERMISSION_PACKAGE, 16, 74, 218, 18);
+      ES_READONLY | ES_AUTOHSCROLL | ES_LEFT | WS_TABSTOP | (GesherHostHighContrast() ? WS_BORDER : 0), PERMISSION_PACKAGE, 16, 90, 268, 26);
   HWND requested = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language, "permission_requested"),
-      alignment, -1, 16, 100, 218, 16);
+      alignment | SS_NOPREFIX, -1, 16, 127, 268, 16);
   // Long requests stay readable and selectable instead of overflowing the screen.
   HWND details = PermissionControl(dialog, reading, L"EDIT", state->permissions,
-      ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER | WS_TABSTOP
-      | (rtl ? ES_RIGHT : ES_LEFT), PERMISSION_DETAILS, 16, 118, 218, 36);
+      ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+      | (GesherHostHighContrast() ? WS_BORDER : 0)
+      | (rtl ? ES_RIGHT : ES_LEFT), PERMISSION_DETAILS, 16, 151, 268, 51);
   HWND deny = PermissionControl(dialog, 0, L"BUTTON", GesherUiText(state->language, "permission_deny"),
-      BS_OWNERDRAW | WS_TABSTOP, IDNO, 76, 166, 76, 22);
+      BS_OWNERDRAW | WS_TABSTOP, IDNO, 66, 214, 103, 31);
   HWND allow = PermissionControl(dialog, 0, L"BUTTON", GesherUiText(state->language, "permission_allow"),
-      BS_OWNERDRAW | WS_TABSTOP, IDYES, 160, 166, 74, 22);
+      BS_OWNERDRAW | WS_TABSTOP, IDYES, 181, 214, 103, 31);
   if (!brand || !heading || !app || !package || !requested || !details || !deny || !allow) {
     return FALSE;
   }
@@ -120,8 +121,8 @@ static int PermissionDialog(enum GesherUiLanguage language, const WCHAR* package
   DLGTEMPLATE* dialog = (DLGTEMPLATE*)buffer.words;
   dialog->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
   dialog->dwExtendedStyle = GesherUiRtl(language) ? WS_EX_RTLREADING : 0;
-  dialog->cx = 250;
-  dialog->cy = 200;
+  dialog->cx = 300;
+  dialog->cy = 256;
   WORD* at = (WORD*)(dialog + 1);
   *at++ = 0; // No menu.
   *at++ = 0; // Default dialog class.
