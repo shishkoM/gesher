@@ -79,20 +79,20 @@ try {
             $window.Resources['Text_' + $message.Name] = [string]$message.Value.he
         }
     }
-    $window.FindName('AndroidHomeDate').Text = 'יום שני, 30 בנובמבר'
-    $launcherApps.ItemsSource = @([PSCustomObject]@{ Package='__gesher_settings__'; Label='הגדרות'; IconImage=$null })
+    $window.FindName('AndroidHomeDate').Text = ([DateTime]::new(2026,11,30)).ToString('dddd, d MMMM', [Globalization.CultureInfo]::GetCultureInfo('he-IL'))
+    $launcherApps.ItemsSource = @([PSCustomObject]@{ Package='__gesher_settings__'; Label=[string]$catalog.android_settings.he; IconImage=$null })
     $settings.Visibility='Collapsed'; $detail.Visibility='Collapsed'
     $homeScreen.Visibility='Visible'
     Save-WpfSnapshot '05-home-he-360'
     $homeScreen.Visibility='Collapsed'; $settings.Visibility='Visible'
     $categories.Visibility='Visible'; $detail.Visibility='Collapsed'
-    $window.FindName('AndroidSettingsPageTitle').Text = 'הגדרות'
+    $window.FindName('AndroidSettingsPageTitle').Text = [string]$catalog.android_settings.he
     Save-WpfSnapshot '06-settings-he-360'
     $categories.Visibility='Collapsed'; $detail.Visibility='Visible'
     $battery.Visibility='Visible'; $notify.Visibility='Collapsed'
-    $window.FindName('AndroidSettingsPageTitle').Text = 'סוללה'
+    $window.FindName('AndroidSettingsPageTitle').Text = [string]$catalog.android_battery.he
     Save-WpfSnapshot '07-battery-he-360'
     $battery.Visibility='Collapsed'; $notify.Visibility='Visible'
-    $window.FindName('AndroidSettingsPageTitle').Text = 'התראות'
+    $window.FindName('AndroidSettingsPageTitle').Text = [string]$catalog.android_notifications.he
     Save-WpfSnapshot '08-notifications-he-360'
 } finally { $window.Close() }
