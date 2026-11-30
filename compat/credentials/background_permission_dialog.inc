@@ -29,32 +29,33 @@ static BOOL BackgroundCreateControls(HWND dialog, BackgroundDialogState* state) 
   DWORD reading = rtl ? WS_EX_RTLREADING : 0;
   DWORD alignment = rtl ? SS_RIGHT : SS_LEFT;
   HWND brand = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language, "brand"),
-      alignment, BACKGROUND_BRAND, 16, 10, 218, 14);
+      alignment | SS_NOPREFIX, BACKGROUND_BRAND, 16, 12, 268, 16);
   HWND heading = PermissionControl(dialog, reading, L"STATIC",
       GesherUiText(state->language, "background_permission_heading"),
-      alignment, BACKGROUND_HEADING, 16, 28, 218, 24);
+      alignment | SS_NOPREFIX, BACKGROUND_HEADING, 16, 33, 268, 28);
   HWND app = PermissionControl(dialog, reading, L"STATIC", GesherUiText(state->language, "permission_app"),
-      alignment, -1, 16, 58, 218, 14);
+      alignment | SS_NOPREFIX, -1, 16, 70, 268, 16);
   // The authenticated package ID has its own LTR control, without bidi isolates.
   HWND package = PermissionControl(dialog, WS_EX_LTRREADING, L"EDIT", state->package_name,
-      ES_READONLY | ES_AUTOHSCROLL | ES_LEFT | WS_BORDER | WS_TABSTOP, BACKGROUND_PACKAGE, 16, 74, 218, 18);
+      ES_READONLY | ES_AUTOHSCROLL | ES_LEFT | WS_TABSTOP | (GesherHostHighContrast() ? WS_BORDER : 0), BACKGROUND_PACKAGE, 16, 90, 268, 26);
   HWND requested = PermissionControl(dialog, reading, L"STATIC",
-      GesherUiText(state->language, "background_permission_requested"), alignment, -1, 16, 100, 218, 24);
+      GesherUiText(state->language, "background_permission_requested"), alignment | SS_NOPREFIX, -1, 16, 126, 268, 24);
   HWND details = PermissionControl(dialog, reading, L"EDIT", state->permissions,
-      ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER | WS_TABSTOP
-      | (rtl ? ES_RIGHT : ES_LEFT), BACKGROUND_DETAILS, 16, 126, 218, 30);
+      ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+      | (GesherHostHighContrast() ? WS_BORDER : 0)
+      | (rtl ? ES_RIGHT : ES_LEFT), BACKGROUND_DETAILS, 16, 155, 268, 48);
   // Three full-width choices in Android's order (Allow all the time, Allow only while
   // using the app, Don't allow). The safe default, set in WM_INITDIALOG, keeps
   // background access off without changing the foreground decision.
   HWND always = PermissionControl(dialog, 0, L"BUTTON",
       GesherUiText(state->language, "background_permission_always"),
-      BS_OWNERDRAW | WS_TABSTOP, BACKGROUND_ALWAYS, 16, 166, 218, 20);
+      BS_OWNERDRAW | WS_TABSTOP, BACKGROUND_ALWAYS, 16, 214, 268, 30);
   HWND foreground = PermissionControl(dialog, 0, L"BUTTON",
       GesherUiText(state->language, "background_permission_foreground"),
-      BS_OWNERDRAW | WS_TABSTOP, BACKGROUND_FOREGROUND, 16, 190, 218, 20);
+      BS_OWNERDRAW | WS_TABSTOP, BACKGROUND_FOREGROUND, 16, 250, 268, 30);
   HWND deny = PermissionControl(dialog, 0, L"BUTTON",
       GesherUiText(state->language, "background_permission_deny"),
-      BS_OWNERDRAW | WS_TABSTOP, BACKGROUND_DENY, 16, 214, 218, 20);
+      BS_OWNERDRAW | WS_TABSTOP, BACKGROUND_DENY, 16, 286, 268, 30);
   if (!brand || !heading || !app || !package || !requested || !details || !foreground || !always || !deny) {
     return FALSE;
   }
@@ -128,8 +129,8 @@ static int BackgroundPermissionDialog(enum GesherUiLanguage language, const WCHA
   DLGTEMPLATE* dialog = (DLGTEMPLATE*)buffer.words;
   dialog->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
   dialog->dwExtendedStyle = GesherUiRtl(language) ? WS_EX_RTLREADING : 0;
-  dialog->cx = 250;
-  dialog->cy = 246;
+  dialog->cx = 300;
+  dialog->cy = 328;
   WORD* at = (WORD*)(dialog + 1);
   *at++ = 0; // No menu.
   *at++ = 0; // Default dialog class.
