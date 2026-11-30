@@ -67,4 +67,32 @@ try {
     $battery.Visibility='Collapsed';$notify.Visibility='Visible'
     $window.FindName('AndroidSettingsPageTitle').Text = 'Notifications'
     Save-WpfSnapshot '04-notifications'
+
+    # Run the same real WPF layouts at Android's narrow phone width and in RTL.
+    # This catches mirrored navigation arrows, text clipping, and layout overflow
+    # that English-only full-width screenshots do not expose.
+    $width = 360; $height = 780
+    $window.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
+    $window.Resources['PanelFlowDirection'] = [System.Windows.FlowDirection]::RightToLeft
+    foreach ($message in $catalog.PSObject.Properties) {
+        if ($message.Value.he) {
+            $window.Resources['Text_' + $message.Name] = [string]$message.Value.he
+        }
+    }
+    $window.FindName('AndroidHomeDate').Text = 'יום שני, 30 בנובמבר'
+    $launcherApps.ItemsSource = @([PSCustomObject]@{ Package='__gesher_settings__'; Label='הגדרות'; IconImage=$null })
+    $settings.Visibility='Collapsed'; $detail.Visibility='Collapsed'
+    $homeScreen.Visibility='Visible'
+    Save-WpfSnapshot '05-home-he-360'
+    $homeScreen.Visibility='Collapsed'; $settings.Visibility='Visible'
+    $categories.Visibility='Visible'; $detail.Visibility='Collapsed'
+    $window.FindName('AndroidSettingsPageTitle').Text = 'הגדרות'
+    Save-WpfSnapshot '06-settings-he-360'
+    $categories.Visibility='Collapsed'; $detail.Visibility='Visible'
+    $battery.Visibility='Visible'; $notify.Visibility='Collapsed'
+    $window.FindName('AndroidSettingsPageTitle').Text = 'סוללה'
+    Save-WpfSnapshot '07-battery-he-360'
+    $battery.Visibility='Collapsed'; $notify.Visibility='Visible'
+    $window.FindName('AndroidSettingsPageTitle').Text = 'התראות'
+    Save-WpfSnapshot '08-notifications-he-360'
 } finally { $window.Close() }
