@@ -250,7 +250,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Name="RowSurface" Background="{TemplateBinding Background}"
-                                Padding="{TemplateBinding Padding}" CornerRadius="21">
+                                Padding="{TemplateBinding Padding}" CornerRadius="21"
+                                BorderBrush="Transparent" BorderThickness="2">
                             <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -259,6 +260,7 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="RowSurface" Property="Background" Value="#DDE5F7"/>
+                                <Setter TargetName="RowSurface" Property="BorderBrush" Value="#415F91"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="RowSurface" Property="Opacity" Value="0.74"/>
@@ -314,7 +316,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Name="TileBackground" Background="{TemplateBinding Background}"
-                                CornerRadius="22" Padding="{TemplateBinding Padding}">
+                                CornerRadius="22" Padding="{TemplateBinding Padding}"
+                                BorderBrush="Transparent" BorderThickness="2">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -323,6 +326,7 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="TileBackground" Property="Background" Value="#55FFFFFF"/>
+                                <Setter TargetName="TileBackground" Property="BorderBrush" Value="#415F91"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="TileBackground" Property="Background" Value="#65FFFFFF"/>
@@ -348,7 +352,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="RowSurface" Background="{TemplateBinding Background}"
-                                CornerRadius="18" Padding="{TemplateBinding Padding}">
+                                CornerRadius="18" Padding="{TemplateBinding Padding}"
+                                BorderBrush="Transparent" BorderThickness="2">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -356,9 +361,13 @@
                                 </Grid.ColumnDefinitions>
                                 <ContentPresenter Grid.Column="0" HorizontalAlignment="Left"
                                                   VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                                <TextBlock Grid.Column="1" Text="&#x203A;" FontSize="26"
-                                           Foreground="#737A87" HorizontalAlignment="Center"
-                                           VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+                                <Path Grid.Column="1" Data="M8,4 L15,12 L8,20" Stroke="#576375"
+                                      StrokeThickness="2.2" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Width="16" Height="24" Stretch="Uniform"
+                                      FlowDirection="{DynamicResource PanelFlowDirection}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      IsHitTestVisible="False"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -370,6 +379,7 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="RowSurface" Property="Background" Value="#DCE6F6"/>
+                                <Setter TargetName="RowSurface" Property="BorderBrush" Value="#415F91"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="RowSurface" Property="Opacity" Value="0.38"/>
@@ -474,11 +484,13 @@
             <Setter Property="Foreground" Value="#8C1D18"/>
             <Setter Property="BorderBrush" Value="#8C1D18"/>
         </Style>
-        <!-- Lightweight Android scrollbar: native WPF Track preserves wheel, drag and keyboard scrolling. -->
+        <!-- The Material track applies only to vertical scrollbars; native horizontal tracks remain intact. -->
         <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="8"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Template">
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="8"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
                         <Grid Width="{TemplateBinding Width}" Background="Transparent">
@@ -504,7 +516,21 @@
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
-            </Setter>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="AndroidSearchSurface" TargetType="Border">
+            <Setter Property="Background" Value="#EDF0F8"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="28"/>
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="#415F91"/>
+                    <Setter Property="Background" Value="#E6EEFA"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
@@ -682,9 +708,8 @@
                 </StackPanel>
             </ScrollViewer>
             <!-- Functional app search replaces the former three-button desktop toolbar. -->
-            <Border Grid.Row="2" CornerRadius="28" Background="#F3F5FA"
-                    BorderBrush="#66FFFFFF" BorderThickness="1"
-                    Margin="23,8,23,18" Height="51" Padding="15,0">
+            <Border Grid.Row="2" Style="{StaticResource AndroidSearchSurface}"
+                    Margin="23,8,23,18" MinHeight="52" Padding="15,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="35"/>
@@ -725,7 +750,8 @@
                         AutomationProperties.Name="{DynamicResource Text_android_back}"/>
                 <TextBlock Name="AndroidSettingsPageTitle" Grid.Column="1"
                            Text="{DynamicResource Text_android_settings}" FontWeight="SemiBold"
-                           FontSize="28" Foreground="#222633" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                           FontSize="28" Foreground="#222633" VerticalAlignment="Center" Margin="12,0,0,0"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 <!-- v0.3.5's new support action: available in the Settings toolbar, not a large home banner. -->
                 <Button Name="BtnSponsorHeader" Grid.Column="2" Width="48" Height="48" MinHeight="48"
                         Padding="10" Margin="6,0,0,0" Background="#FCE8F3" BorderBrush="#F9D6E9"
@@ -739,7 +765,7 @@
             <ScrollViewer PanningMode="VerticalOnly" Name="AndroidSettingsCategories" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel MaxWidth="500" Margin="12,4,12,20">
-                    <Border Background="#EDF0F8" CornerRadius="28" Margin="4,0,4,14">
+                    <Border Style="{StaticResource AndroidSearchSurface}" Margin="4,0,4,14">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
                             <TextBlock Text="&#x2315;" FontSize="26" Foreground="#565E72" Grid.Column="0"
