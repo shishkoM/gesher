@@ -724,9 +724,9 @@
                                     AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"/>
                         </Grid>
                     </Border>
-                    <TextBlock Text="{DynamicResource Text_android_settings_general}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Name="AndroidSettingsGeneralHeader" Text="{DynamicResource Text_android_settings_general}" FontSize="13" FontWeight="SemiBold"
                                Foreground="#405F93" Margin="16,8,0,8"/>
-                    <Border Background="#EEF1F8" CornerRadius="27" Padding="5" Margin="2,0,2,4">
+                    <Border Name="AndroidSettingsGeneralGroup" Background="#EEF1F8" CornerRadius="27" Padding="5" Margin="2,0,2,4">
                         <StackPanel>
                                         <Button Name="SettingsNavDevice" Style="{StaticResource AndroidDestination}" Tag="device" AutomationProperties.Name="{DynamicResource Text_android_device}" AutomationProperties.HelpText="{DynamicResource Text_android_device_summary}" ToolTip="{DynamicResource Text_android_device_summary}">
                         <Grid>
@@ -920,9 +920,9 @@
                     </Button>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="{DynamicResource Text_android_settings_system}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Name="AndroidSettingsSystemHeader" Text="{DynamicResource Text_android_settings_system}" FontSize="13" FontWeight="SemiBold"
                                Foreground="#405F93" Margin="16,18,0,8"/>
-                    <Border Background="#EEF1F8" CornerRadius="27" Padding="5" Margin="2,0,2,4">
+                    <Border Name="AndroidSettingsSystemGroup" Background="#EEF1F8" CornerRadius="27" Padding="5" Margin="2,0,2,4">
                         <StackPanel>
                                         <Button Name="SettingsNavCamera" Style="{StaticResource AndroidDestination}" Tag="camera" AutomationProperties.Name="{DynamicResource Text_android_camera}" AutomationProperties.HelpText="{DynamicResource Text_android_camera_summary}" ToolTip="{DynamicResource Text_android_camera_summary}">
                         <Grid>

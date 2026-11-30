@@ -3059,6 +3059,10 @@ $settingsSearch = $window.FindName('AndroidSettingsSearch')
 $settingsSearchHint = $window.FindName('AndroidSettingsSearchPlaceholder')
 $settingsClearSearch = $window.FindName('AndroidSettingsClearSearch')
 $settingsNoMatches = $window.FindName('AndroidSettingsNoMatches')
+$settingsGeneralHeader = $window.FindName('AndroidSettingsGeneralHeader')
+$settingsGeneralGroup = $window.FindName('AndroidSettingsGeneralGroup')
+$settingsSystemHeader = $window.FindName('AndroidSettingsSystemHeader')
+$settingsSystemGroup = $window.FindName('AndroidSettingsSystemGroup')
 $appsOverview = $window.FindName('AndroidAppsOverview')
 $androidAppsCount = $window.FindName('AndroidAppsCount')
 $homeSearch = $window.FindName('AndroidHomeSearch')
@@ -3318,13 +3322,32 @@ function Update-AndroidSettingsSearch {
     $settingsSearchHint.Visibility = if ($query) { 'Collapsed' } else { 'Visible' }
     $settingsClearSearch.Visibility = if ($query) { 'Visible' } else { 'Collapsed' }
     $found = 0
+    $general = 0
+    $system = 0
+    $summaries = @{
+        device='android_device_summary'; apps='android_apps_summary'
+        battery='android_battery_summary'; storage='android_storage_summary'
+        notifications='android_notifications_summary'; bluetooth='android_bluetooth_summary'
+        google='android_google_summary'; store='android_store_summary'
+        camera='android_camera_summary'; updates='android_updates_summary'
+        about='android_about_summary'
+    }
     foreach ($route in $script:AndroidRoutes) {
         $button = $window.FindName("SettingsNav$($route.Id)")
-        $summary = (Get-GesherText $route.Label) + ' ' + $route.Match
-        $show = (-not $query -or $summary.IndexOf($query,[StringComparison]::CurrentCultureIgnoreCase) -ge 0)
+        $description = Get-GesherText $summaries[$route.Key]
+        $searchable = (Get-GesherText $route.Label) + ' ' + $description + ' ' + $route.Match
+        $show = (-not $query -or $searchable.IndexOf($query,[StringComparison]::CurrentCultureIgnoreCase) -ge 0)
         $button.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }
-        if ($show) { $found++ }
+        if ($show) {
+            $found++
+            if ($route.Key -in @('camera','updates','about')) { $system++ }
+            else { $general++ }
+        }
     }
+    $settingsGeneralHeader.Visibility = if ($general) { 'Visible' } else { 'Collapsed' }
+    $settingsGeneralGroup.Visibility = if ($general) { 'Visible' } else { 'Collapsed' }
+    $settingsSystemHeader.Visibility = if ($system) { 'Visible' } else { 'Collapsed' }
+    $settingsSystemGroup.Visibility = if ($system) { 'Visible' } else { 'Collapsed' }
     $settingsNoMatches.Visibility = if ($found -eq 0) { 'Visible' } else { 'Collapsed' }
 }
 
