@@ -74,6 +74,12 @@ try {
     $width = 360; $height = 780
     $window.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
     $window.Resources['PanelFlowDirection'] = [System.Windows.FlowDirection]::RightToLeft
+    # The real panel mirrors Back via code-behind in Hebrew; static snapshots
+    # must do the same to avoid false RTL visual regressions.
+    $rtlBack = $window.FindName('AndroidNavBackGlyph')
+    if ($rtlBack) {
+        $rtlBack.RenderTransform = [System.Windows.Media.ScaleTransform]::new(-1, 1)
+    }
     foreach ($message in $catalog.PSObject.Properties) {
         if ($message.Value.he) {
             $window.Resources['Text_' + $message.Name] = [string]$message.Value.he
