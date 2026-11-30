@@ -270,7 +270,7 @@ jobs:
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
           }
           Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
-          foreach ($file in @('install-preview.ps1','open-preview.ps1','Install-Preview.cmd','Open-Preview.cmd','Restore-Original.cmd','README.txt')) {
+          foreach ($file in @('install-preview.ps1','open-preview.ps1','Install-Preview.cmd','Open-Preview.cmd','Check-Compatibility.cmd','Restore-Original.cmd','README.txt')) {
             Copy-Item -LiteralPath "tools/ui-preview/$file" -Destination "$target/$file" -ErrorAction Stop
           }
           # Catch mismatched message keys before allowing anyone to install the preview.
@@ -312,6 +312,36 @@ jobs:
           foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
             Copy-Item -LiteralPath "preview/$file" -Destination "$dir/$file" -Force
           }
+          # Emulate a 0.3.5.4 installation with an older panel left by a
+          # previous UI preview, while the actual updater and runtime are new.
+          foreach ($file in @('gesher-update.ps1','gesher-runtime-files.ps1',
+                              'gesher-panel-actions.ps1','gesher-ui.ps1')) {
+            Copy-Item -LiteralPath "tools/package/$file" -Destination "$dir/$file" -Force
+          }
+          @'
+          [Gesher]
+          Version=0.3.5.4
+          '@ | Set-Content -LiteralPath "$dir/gesher-version.ini" -Encoding Ascii
+          $oldPanel = [IO.File]::ReadAllText((Join-Path $dir 'gesher-control-panel.ps1'))
+          $oldPanel = $oldPanel.Replace('function Get-PcStorageSettings',
+                                        'function Get-PreviewPcStorageSettings')
+          [IO.File]::WriteAllText((Join-Path $dir 'gesher-control-panel.ps1'), $oldPanel)
+          $expectedOldPanel = (Get-FileHash -LiteralPath "$dir/gesher-control-panel.ps1" -Algorithm SHA256).Hash
+          & "preview/install-preview.ps1" -GesherDir $dir -CheckOnly -NoLaunch
+          if ((Get-FileHash -LiteralPath "$dir/gesher-control-panel.ps1" -Algorithm SHA256).Hash -ne $expectedOldPanel) {
+            throw 'CheckOnly modified the installed panel'
+          }
+          @'
+          [Gesher]
+          Version=0.3.0
+          '@ | Set-Content -LiteralPath "$dir/gesher-version.ini" -Encoding Ascii
+          $blocked = $false
+          try { & "preview/install-preview.ps1" -GesherDir $dir -CheckOnly -NoLaunch } catch { $blocked = $true }
+          if (-not $blocked) { throw 'Old Gesher 0.3.0 runtime was not rejected' }
+          @'
+          [Gesher]
+          Version=0.3.5.4
+          '@ | Set-Content -LiteralPath "$dir/gesher-version.ini" -Encoding Ascii
           # Simulate an existing older Gesher: the view loader knows only the
           # original three views, so opening the new appinfo window would fail.
           $oldView = Get-Content -LiteralPath 'preview/gesher-panel-view.ps1' -Raw -Encoding UTF8
@@ -371,6 +401,9 @@ jobs:
           if ((Get-FileHash -LiteralPath "$dir/gesher-panel-view.ps1" -Algorithm SHA256).Hash -ne $expectedOldView) {
             throw 'Restoration did not preserve the original Gesher view loader'
           }
+          if ((Get-FileHash -LiteralPath "$dir/gesher-control-panel.ps1" -Algorithm SHA256).Hash -ne $expectedOldPanel) {
+            throw 'Restoration did not preserve previous UI script'
+          }
           Write-Host 'PASS: missing dynamic battery/Bluetooth texts repaired on install and reinstall; original catalog restored byte-for-byte.'
       # Artifacts wrap their included ZIP in a second ZIP. The release holds the
       # tested, actual ZIP as a directly downloadable file, once per successful run.
@@ -385,7 +418,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
             throw 'Tested preview ZIP missing; refusing to publish'
           }
-          gh release create $tag $asset --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "Gesher 0.3.5 Android UI build $env:GITHUB_RUN_NUMBER" --notes "Reversible Android UI preview for the official Gesher 0.3.5 ONLY. Upgrade to v0.3.5, then extract and run Install-Preview.cmd. Restore with Restore-Original.cmd. Android-style native heads-up notifications require rebuilding the Gesher runtime from this branch; the UI-only ZIP cannot enable them. All original 0.3.5 functionality is retained. Commit: $env:GITHUB_SHA." --prerelease
+          gh release create $tag $asset --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "Gesher 0.3.5 Android UI build $env:GITHUB_RUN_NUMBER" --notes "Reversible full Android UI preview for Gesher runtime 0.3.5+ with compatible helper scripts (including older UI previews). Extract and run Check-Compatibility.cmd then Install-Preview.cmd. Restore with Restore-Original.cmd. Android-style native heads-up notifications require rebuilding the Gesher runtime from this branch; the UI-only ZIP cannot enable them. All original 0.3.5 functionality is retained. Commit: $env:GITHUB_SHA." --prerelease
           if ($LASTEXITCODE -ne 0) { throw 'Publishing the direct ZIP asset failed' }
           $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Could not verify uploaded ZIP' }

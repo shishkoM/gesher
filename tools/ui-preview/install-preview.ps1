@@ -1,10 +1,12 @@
 param(
     [switch]$Restore,
+    [switch]$CheckOnly,
     [switch]$NoLaunch,
     [string]$GesherDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Restore -and $CheckOnly) { throw 'Use -Restore or -CheckOnly, not both.' }
 if ([string]::IsNullOrWhiteSpace($GesherDir)) {
     $GesherDir = Join-Path $env:LOCALAPPDATA 'Programs\Gesher'
 }
@@ -41,17 +43,77 @@ foreach ($name in $files) {
 # Validate before touching any installed files.
 $mergedCatalog = $null
 if (-not $Restore) {
-    # Never replace the running Control Center of 0.3.0-0.3.4 with code that
-    # calls 0.3.5 storage/update handlers. A previously applied older UI preview
-    # also cannot be treated as if it contained the released 0.3.5 code.
+    # UI-only previews can replace the panel while leaving a 0.3.5+ runtime
+    # intact. Validate the installed runtime and helper contracts instead of
+    # using an old panel function as a proxy for runtime compatibility.
+    $versionPath = Join-Path $GesherDir 'gesher-version.ini'
+    $runtimeVersion = $null
+    if (Test-Path -LiteralPath $versionPath -PathType Leaf) {
+        $versionFile = Get-Item -LiteralPath $versionPath -Force
+        if ($versionFile.Length -le 4096) {
+            $section = ''
+            $sections = 0
+            $versions = [Collections.Generic.List[string]]::new()
+            foreach ($line in [IO.File]::ReadAllLines($versionPath)) {
+                $line = $line.Trim()
+                if (-not $line -or $line.StartsWith('#') -or $line.StartsWith(';')) { continue }
+                if ($line -match '^\[([^\]]+)\]$') {
+                    $section = $Matches[1]
+                    if ($section -ceq 'Gesher') { $sections++ }
+                } elseif ($section -ceq 'Gesher' -and $line -match '^Version\s*=\s*(.+?)\s*$') {
+                    $versions.Add($Matches[1])
+                }
+            }
+            if ($sections -eq 1 -and $versions.Count -eq 1 -and
+                $versions[0] -match '\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:[1-9][0-9]*))?\z') {
+                try { $runtimeVersion = [version]::Parse($versions[0]) } catch { }
+            }
+        }
+    }
     $installedPanelText = [IO.File]::ReadAllText(
         (Join-Path $GesherDir 'gesher-control-panel.ps1'), [Text.Encoding]::UTF8)
+    $previousPanelHasModernFeatures = $true
     foreach ($required in @('function Get-PcStorageSettings',
                             'function Get-PanelUpdateRejectionKey',
                             'function Update-PcStorageView')) {
         if (-not $installedPanelText.Contains($required)) {
-            throw "This Android preview requires Gesher 0.3.5. The installed panel is missing $required. No changes were made."
+            $previousPanelHasModernFeatures = $false
         }
+    }
+    if ($null -eq $runtimeVersion) {
+        # A full matching modern panel may be a portable build without an
+        # installed-version marker. Otherwise do not assume compatibility.
+        if (-not $previousPanelHasModernFeatures) {
+            throw "Cannot confirm Gesher version: $versionPath is missing or invalid, and the current panel looks older. No changes were made. Install Gesher 0.3.5+ or supply a matching installed-version file."
+        }
+        Write-Warning 'No valid installed-version marker, but the panel has all 0.3.5 contracts.'
+    } elseif ($runtimeVersion -lt [version]::Parse('0.3.5')) {
+        throw "This preview needs Gesher 0.3.5+. Installed version: $runtimeVersion. No changes were made. Upgrade Gesher first: https://github.com/gesher-runtime/gesher/releases/tag/v0.3.5"
+    } else {
+        Write-Host "Detected Gesher runtime version $runtimeVersion." -ForegroundColor Cyan
+    }
+    # A version marker alone is insufficient for mixed installations.
+    $helperPath = Join-Path $GesherDir 'gesher-update.ps1'
+    if (-not (Test-Path -LiteralPath $helperPath -PathType Leaf)) {
+        throw 'Installed Gesher is missing gesher-update.ps1. No changes were made. Repair the Gesher installation first.'
+    }
+    $helperText = [IO.File]::ReadAllText($helperPath, [Text.Encoding]::UTF8)
+    foreach ($required in @('function Get-GesherInstalledVersion',
+                            'function Get-GesherUpdateProvenanceException',
+                            'function Get-GesherUpdatePreferences')) {
+        if (-not $helperText.Contains($required)) {
+            throw "Installed Gesher updater lacks $required. This is a mixed/older installation. No changes were made; repair or update the runtime first."
+        }
+    }
+    foreach ($requiredFile in @('gesher-runtime-files.ps1', 'gesher-panel-actions.ps1',
+                                'gesher-ui.ps1')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $GesherDir $requiredFile) -PathType Leaf)) {
+            throw "Installed Gesher is missing $requiredFile. No changes were made; repair the runtime first."
+        }
+    }
+    if (-not $previousPanelHasModernFeatures) {
+        Write-Host 'Older panel or earlier preview found on a compatible Gesher runtime.' -ForegroundColor Yellow
+        Write-Host 'Backing up the installed UI before applying the full Android UI.' -ForegroundColor Cyan
     }
     foreach ($name in $panelFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundleDir $name) -PathType Leaf)) {
@@ -110,6 +172,10 @@ if (-not $Restore) {
     }
     $mergedCatalog = ConvertTo-Json -InputObject $installedCatalog -Depth 20
     Write-Host "Verified $($neededKeys.Count) UI text keys (including dynamic keys). Added $added missing translations." -ForegroundColor Cyan
+    if ($CheckOnly) {
+        Write-Host 'Compatibility check passed. No files were changed.' -ForegroundColor Green
+        return
+    }
 }
 
 if ($Restore) {
@@ -143,7 +209,7 @@ if ($Restore) {
         }
     }
     Remove-Item -LiteralPath $backupDir -Recurse -Force
-    Write-Host 'Original Gesher 0.3.5 interface restored.' -ForegroundColor Green
+    Write-Host 'The previous Gesher interface was restored from backup.' -ForegroundColor Green
 } else {
     foreach ($name in $files) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundleDir $name) -PathType Leaf)) {
@@ -223,7 +289,7 @@ if ($Restore) {
         }
         throw
     }
-    Write-Host 'Android Settings preview for Gesher 0.3.5 applied. Original files are backed up.' -ForegroundColor Green
+    Write-Host 'Full Android Settings preview applied. Previous UI files were backed up.' -ForegroundColor Green
 }
 
 if (-not $NoLaunch) {

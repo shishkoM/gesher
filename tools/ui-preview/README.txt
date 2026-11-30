@@ -1,8 +1,13 @@
 Gesher Android-style Control Center for the official v0.3.5 release
 
-REQUIRES the official Gesher 0.3.5 installation and will reject earlier installations.
+REQUIRES Gesher runtime 0.3.5 or later with a compatible updater.
+An older Control Center UI script from a prior preview is accepted if the
+installed runtime and helper contracts are verified. Earlier runtimes remain unsupported.
 This package adds the Android-styled UI over the v0.3.5 implementation, keeping
 new accounts, storage-drive selection, sponsorship and secure update verification.
+
+תיקון תאימות: התקנה מעל ממשק ישן תתאפשר אם מנוע Gesher הוא 0.3.5 ומעלה
+ופונקציות העזר החדשות נמצאו. אין עקיפה של דרישת המנוע או של הגיבוי.
 
 Gesher — Android Settings UI preview
 ====================================
@@ -11,7 +16,8 @@ Gesher — Android Settings UI preview
 
 1. חלץ את כל קובצי חבילת ה-ZIP לתיקייה אחת.
 2. סגור את לוח הבקרה של גשר אם הוא פתוח.
-3. לחץ פעמיים על Install-Preview.cmd (החלון השחור יישאר פתוח עד סגירת לוח הבקרה).
+3. לבדיקה בלבד ללא שינוי קבצים ניתן להפעיל Check-Compatibility.cmd.
+4. לחץ פעמיים על Install-Preview.cmd (החלון השחור יישאר פתוח עד סגירת לוח הבקרה).
 4. הקבצים המקוריים יגובו, מחרוזות תרגום חסרות יושלמו והלוח יופעל ישירות בחלון PowerShell עם שגיאות גלויות.
 5. אם העיצוב כבר הותקן ואתה רוצה רק לפתוח את הלוח, לחץ Open-Preview.cmd.
 6. אם חלון הלוח לא נפתח, קרא את השגיאה בחלון הפקודה ושלח את צילום המסך שלה.
