@@ -156,14 +156,14 @@
                     <Image Name="AppIconImage" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Name="DialogTitle" FontSize="22" FontWeight="SemiBold" Foreground="#191C20"/>
-                    <TextBlock Name="DialogSubTitle" FontSize="12" Foreground="#74777F" Margin="0,2,0,0" Visibility="Collapsed"/>
+                    <TextBlock Name="DialogTitle" FontSize="24" FontWeight="SemiBold" Foreground="#191C20"/>
+                    <TextBlock Name="DialogSubTitle" FontSize="13" Foreground="#74777F" Margin="0,2,0,0" Visibility="Collapsed"/>
                 </StackPanel>
             </Grid>
 
             <StackPanel Grid.Row="1">
-                <TextBlock Name="DialogMessage" FontSize="14" FontWeight="Normal" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBlock Name="DialogDetail" FontSize="12" Foreground="#74777F" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <TextBlock Name="DialogMessage" FontSize="15" FontWeight="Normal" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock Name="DialogDetail" FontSize="13" Foreground="#74777F" TextWrapping="Wrap" Visibility="Collapsed"/>
                 <StackPanel Name="SwitchPanel" Margin="0,12,0,0" Visibility="Collapsed">
                     <TextBlock Name="SwitchTitle" FontSize="12" FontWeight="SemiBold" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <TextBlock Name="SwitchStatus" FontSize="12" Foreground="#74777F" TextWrapping="Wrap" Visibility="Collapsed"/>
@@ -171,13 +171,13 @@
                     <TextBlock Name="SwitchError" FontSize="12" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                 </StackPanel>
                 <Button Name="BtnRevokeAdmin" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed"/>
-                <TextBlock Name="AdminStatus" FontSize="12" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                <TextBlock Name="AdminStatus" FontSize="13" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
             </StackPanel>
 
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Name="BtnCancel" IsCancel="True" MinWidth="85"/>
+                <Button Name="BtnCancel" IsCancel="True" MinWidth="96"/>
                 <Border Width="10"/>
-                <Button Name="BtnConfirm" Style="{DynamicResource PanelConfirmStyle}" IsDefault="True" MinWidth="85"/>
+                <Button Name="BtnConfirm" Style="{DynamicResource PanelConfirmStyle}" IsDefault="True" MinWidth="96"/>
             </StackPanel>
         </Grid>
     </Border>

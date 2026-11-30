@@ -1,0 +1,1782 @@
+[
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidShell",
+    "property": "Background",
+    "before": "#F8F8FF",
+    "after": "#F6F5FC",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidShell Background to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSystemTime",
+    "property": "Foreground",
+    "before": "#27364E",
+    "after": "#20252E",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSystemTime Foreground to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSystemTime",
+    "property": "FontSize",
+    "before": "14",
+    "after": "13",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSystemTime FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidBatteryPercent",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidBatteryPercent FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidHomeClock",
+    "property": "FontSize",
+    "before": "62",
+    "after": "64",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidHomeClock FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidHomeDate",
+    "property": "FontSize",
+    "before": "15",
+    "after": "14",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidHomeDate FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidHomeDate",
+    "property": "Margin",
+    "before": "3,-5,0,4",
+    "after": "3,-2,0,4",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidHomeDate Margin to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidNoApps",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidNoApps FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidNoApps",
+    "property": "Margin",
+    "before": "22,34,22,0",
+    "after": "24,40,24,0",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidNoApps Margin to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidHomeSearch",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidHomeSearch FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidHomeSearch",
+    "property": "Padding",
+    "before": "0,6",
+    "after": "0,10",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidHomeSearch Padding to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidHomeSearchHint",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidHomeSearchHint FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSettingsPage",
+    "property": "Background",
+    "before": "#F8F8FF",
+    "after": "#F6F5FC",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSettingsPage Background to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSettingsPageTitle",
+    "property": "FontSize",
+    "before": "27",
+    "after": "28",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSettingsPageTitle FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSettingsSearch",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSettingsSearch FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSettingsSearchPlaceholder",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSettingsSearchPlaceholder FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSettingsNoMatches",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSettingsNoMatches FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidSettingsNoMatches",
+    "property": "TextWrapping",
+    "before": "(absent)",
+    "after": "Wrap",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidSettingsNoMatches TextWrapping to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidRecentAppsPage",
+    "property": "Background",
+    "before": "#F8F8FF",
+    "after": "#F6F5FC",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidRecentAppsPage Background to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidRecentEmpty",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidRecentEmpty FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidRecentActivate",
+    "property": "MinHeight",
+    "before": "104",
+    "after": "96",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidRecentActivate MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Shell and launcher",
+    "target": "AndroidRecentClose",
+    "property": "AutomationProperties.Name",
+    "before": "(absent)",
+    "after": "{DynamicResource Text_android_close_window}",
+    "type": "element",
+    "reason": "Shell and launcher: adjust AndroidRecentClose AutomationProperties.Name to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavDevice:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavDevice:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavDevice:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavDevice:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavDevice:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavDevice:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavDevice:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavDevice:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavDevice:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavDevice:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavDevice:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavDevice:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavApps:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavApps:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavApps:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavApps:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavApps:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavApps:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavApps:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavApps:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavApps:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavApps:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavApps:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavApps:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavNotifications:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavNotifications:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavNotifications:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavNotifications:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavNotifications:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavNotifications:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavNotifications:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavNotifications:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavNotifications:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavNotifications:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavNotifications:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavNotifications:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBattery:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBattery:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBattery:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBattery:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBattery:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBattery:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBattery:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBattery:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBattery:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBattery:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStorage:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStorage:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStorage:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStorage:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStorage:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStorage:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStorage:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStorage:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStorage:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStorage:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStorage:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStorage:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBluetooth:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBluetooth:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBluetooth:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBluetooth:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBluetooth:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBluetooth:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBluetooth:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBluetooth:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavBluetooth:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavBluetooth:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavGoogle:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavGoogle:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavGoogle:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavGoogle:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavGoogle:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavGoogle:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavGoogle:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavGoogle:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavGoogle:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavGoogle:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavGoogle:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavGoogle:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStore:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStore:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStore:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStore:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStore:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStore:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStore:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStore:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStore:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStore:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavStore:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavStore:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavCamera:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavCamera:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavCamera:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavCamera:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavCamera:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavCamera:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavCamera:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavCamera:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavCamera:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavCamera:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavCamera:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavCamera:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavUpdates:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavUpdates:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavUpdates:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavUpdates:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavUpdates:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavUpdates:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavUpdates:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavUpdates:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavUpdates:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavUpdates:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavUpdates:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavUpdates:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavAbout:title",
+    "property": "FontWeight",
+    "before": "SemiBold",
+    "after": "Medium",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavAbout:title FontWeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavAbout:icon",
+    "property": "Width",
+    "before": "48",
+    "after": "44",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavAbout:icon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavAbout:chevron",
+    "property": "FlowDirection",
+    "before": "LeftToRight",
+    "after": "{DynamicResource PanelFlowDirection}",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavAbout:chevron FlowDirection to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavAbout:chevron",
+    "property": "FontSize",
+    "before": "27",
+    "after": "23",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavAbout:chevron FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavAbout:grid",
+    "property": "Width",
+    "before": "60",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavAbout:grid Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings category list",
+    "target": "SettingsNavAbout:summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings category list: adjust SettingsNavAbout:summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidNotifyWindows",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidNotifyWindows FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidNotifyAndroid",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidNotifyAndroid FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidNotifyWindows",
+    "property": "MinHeight",
+    "before": "48",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidNotifyWindows MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidNotifyAndroid",
+    "property": "MinHeight",
+    "before": "48",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidNotifyAndroid MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidBatteryDetailPercent",
+    "property": "FontSize",
+    "before": "48",
+    "after": "52",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidBatteryDetailPercent FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidBatteryDetailStatus",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidBatteryDetailStatus FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidShowBatteryPercentage",
+    "property": "MinHeight",
+    "before": "52",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidShowBatteryPercentage MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "PcStorageEnabled",
+    "property": "MinHeight",
+    "before": "52",
+    "after": "56",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust PcStorageEnabled MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidBluetoothStatus",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidBluetoothStatus FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidAppsCount",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidAppsCount FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidDeviceCard",
+    "property": "Margin",
+    "before": "0,0,0,8",
+    "after": "0,0,0,12",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidDeviceCard Margin to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "DeviceStatusText",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust DeviceStatusText FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "MicrogBadgeText",
+    "property": "FontSize",
+    "before": "11",
+    "after": "12",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust MicrogBadgeText FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "StoreBadgeText",
+    "property": "FontSize",
+    "before": "11",
+    "after": "12",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust StoreBadgeText FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "UpdateVersionText",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust UpdateVersionText FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "UpdateStatusText",
+    "property": "FontSize",
+    "before": "12",
+    "after": "14",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust UpdateStatusText FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AutomaticUpdateChecks",
+    "property": "FontSize",
+    "before": "12",
+    "after": "14",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AutomaticUpdateChecks FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "CameraImagePickerFallback",
+    "property": "FontSize",
+    "before": "12",
+    "after": "14",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust CameraImagePickerFallback FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "UpdateProgress",
+    "property": "Height",
+    "before": "4",
+    "after": "6",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust UpdateProgress Height to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AppSearch",
+    "property": "FontSize",
+    "before": "13",
+    "after": "15",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AppSearch FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AppSearchPlaceholder",
+    "property": "FontSize",
+    "before": "13",
+    "after": "15",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AppSearchPlaceholder FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AppSearchNoMatches",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AppSearchNoMatches FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "BtnSponsor",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust BtnSponsor FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "BtnOpenLogs",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust BtnOpenLogs FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "StatusMessage",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust StatusMessage FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Settings and detail pages",
+    "target": "AndroidRecentEmpty",
+    "property": "Margin",
+    "before": "26",
+    "after": "24",
+    "type": "element",
+    "reason": "Settings and detail pages: adjust AndroidRecentEmpty Margin to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_notifications",
+    "property": "FontSize",
+    "before": "25",
+    "after": "24",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_notifications FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_notifications_explainer",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_notifications_explainer FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_notifications_popup_style",
+    "property": "FontSize",
+    "before": "16",
+    "after": "15",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_notifications_popup_style FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_notifications_note",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_notifications_note FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_battery_settings",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_battery_settings FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_battery_host_note",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_battery_host_note FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_pc_storage_title",
+    "property": "FontSize",
+    "before": "25",
+    "after": "24",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_pc_storage_title FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_pc_storage_desc",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_pc_storage_desc FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_pc_storage_drives",
+    "property": "FontSize",
+    "before": "16",
+    "after": "15",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_pc_storage_drives FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_pc_storage_blocked_note",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_pc_storage_blocked_note FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_bluetooth",
+    "property": "FontSize",
+    "before": "21",
+    "after": "24",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_bluetooth FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_bluetooth_note",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_bluetooth_note FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_apps_summary",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_apps_summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_apps_manage",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_apps_manage FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_apps_more",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_apps_more FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_install_summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_install_summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "android_network_summary",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust android_network_summary FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_subtitle",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_subtitle FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_microg_desc",
+    "property": "FontSize",
+    "before": "12",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_microg_desc FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_store_desc",
+    "property": "FontSize",
+    "before": "12",
+    "after": "14",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_store_desc FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_camera_title",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_camera_title FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_microg_title",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_microg_title FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_store_title",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_store_title FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Localized text hierarchy",
+    "target": "cp_apps_title",
+    "property": "FontSize",
+    "before": "16",
+    "after": "18",
+    "type": "localized",
+    "reason": "Localized text hierarchy: adjust cp_apps_title FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Global component styles",
+    "target": "style:AndroidDestination",
+    "property": "Padding",
+    "before": "8,8",
+    "after": "12,10",
+    "type": "element",
+    "reason": "Global component styles: adjust style:AndroidDestination Padding to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Global component styles",
+    "target": "style:AndroidActionRow",
+    "property": "Padding",
+    "before": "16,11",
+    "after": "16,13",
+    "type": "element",
+    "reason": "Global component styles: adjust style:AndroidActionRow Padding to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Global component styles",
+    "target": "style:AndroidActionRow",
+    "property": "MinHeight",
+    "before": "54",
+    "after": "56",
+    "type": "element",
+    "reason": "Global component styles: adjust style:AndroidActionRow MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Global component styles",
+    "target": "style:AndroidActionRow",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "element",
+    "reason": "Global component styles: adjust style:AndroidActionRow FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Global component styles",
+    "target": "style:AndroidLauncherTile",
+    "property": "Padding",
+    "before": "7,8",
+    "after": "6,8",
+    "type": "element",
+    "reason": "Global component styles: adjust style:AndroidLauncherTile Padding to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "AndroidCommandRow style",
+    "property": "structure",
+    "before": "(absent)",
+    "after": "present",
+    "type": "component",
+    "reason": "Create Material tonal commands with hover, pressed, focus and disabled states but no false chevron"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnToggleDevice",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnToggleDevice Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnEnableMicrog",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnEnableMicrog Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnGoogleLogin",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnGoogleLogin Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnMicrogSettings",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnMicrogSettings Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnManageAccounts",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnManageAccounts Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnDisableMicrog",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnDisableMicrog Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnInstallStore",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnInstallStore Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnOpenStore",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnOpenStore Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnCheckUpdate",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnCheckUpdate Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnInstallUpdate",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnInstallUpdate Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnCancelUpdate",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnCancelUpdate Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnReopenPanel",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnReopenPanel Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "BtnUpdateNotes",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust BtnUpdateNotes Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-dashboard.xaml",
+    "area": "Action semantics",
+    "target": "AndroidBluetoothRefresh",
+    "property": "Style",
+    "before": "{StaticResource AndroidActionRow}",
+    "after": "{StaticResource AndroidCommandRow}",
+    "type": "element",
+    "reason": "Action semantics: adjust AndroidBluetoothRefresh Style to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoIcon",
+    "property": "Width",
+    "before": "67",
+    "after": "64",
+    "type": "element",
+    "reason": "App info: adjust AppInfoIcon Width to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoIcon",
+    "property": "Height",
+    "before": "67",
+    "after": "64",
+    "type": "element",
+    "reason": "App info: adjust AppInfoIcon Height to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoLabel",
+    "property": "FontSize",
+    "before": "23",
+    "after": "24",
+    "type": "element",
+    "reason": "App info: adjust AppInfoLabel FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoLabel",
+    "property": "TextWrapping",
+    "before": "(absent)",
+    "after": "Wrap",
+    "type": "element",
+    "reason": "App info: adjust AppInfoLabel TextWrapping to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoPackage",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "App info: adjust AppInfoPackage FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoDataSize",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "App info: adjust AppInfoDataSize FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoCacheSize",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "App info: adjust AppInfoCacheSize FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoClearCache",
+    "property": "MinHeight",
+    "before": "(absent)",
+    "after": "52",
+    "type": "element",
+    "reason": "App info: adjust AppInfoClearCache MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "AppInfoPermissions",
+    "property": "MinHeight",
+    "before": "(absent)",
+    "after": "56",
+    "type": "element",
+    "reason": "App info: adjust AppInfoPermissions MinHeight to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "android_app_data",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "localized",
+    "reason": "App info: adjust android_app_data FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "android_app_cache",
+    "property": "FontSize",
+    "before": "15",
+    "after": "16",
+    "type": "localized",
+    "reason": "App info: adjust android_app_cache FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "android_app_storage",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "App info: adjust android_app_storage FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-appinfo.xaml",
+    "area": "App info",
+    "target": "android_app_permissions",
+    "property": "FontSize",
+    "before": "13",
+    "after": "14",
+    "type": "localized",
+    "reason": "App info: adjust android_app_permissions FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "DialogTitle",
+    "property": "FontSize",
+    "before": "22",
+    "after": "24",
+    "type": "element",
+    "reason": "Dialogs: adjust DialogTitle FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "DialogSubTitle",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Dialogs: adjust DialogSubTitle FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "DialogMessage",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "Dialogs: adjust DialogMessage FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "DialogDetail",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Dialogs: adjust DialogDetail FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "AdminStatus",
+    "property": "FontSize",
+    "before": "12",
+    "after": "13",
+    "type": "element",
+    "reason": "Dialogs: adjust AdminStatus FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "BtnCancel",
+    "property": "MinWidth",
+    "before": "85",
+    "after": "96",
+    "type": "element",
+    "reason": "Dialogs: adjust BtnCancel MinWidth to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-confirm.xaml",
+    "area": "Dialogs",
+    "target": "BtnConfirm",
+    "property": "MinWidth",
+    "before": "85",
+    "after": "96",
+    "type": "element",
+    "reason": "Dialogs: adjust BtnConfirm MinWidth to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-message.xaml",
+    "area": "Dialogs",
+    "target": "DialogMessage",
+    "property": "FontSize",
+    "before": "14",
+    "after": "15",
+    "type": "element",
+    "reason": "Dialogs: adjust DialogMessage FontSize to current Android settings UI conventions"
+  },
+  {
+    "file": "gesher-panel-message.xaml",
+    "area": "Dialogs",
+    "target": "BtnOk",
+    "property": "MinWidth",
+    "before": "85",
+    "after": "96",
+    "type": "element",
+    "reason": "Dialogs: adjust BtnOk MinWidth to current Android settings UI conventions"
+  }
+]

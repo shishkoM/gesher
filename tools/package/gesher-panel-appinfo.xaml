@@ -121,13 +121,13 @@
             <StackPanel Margin="18,6,18,18">
                 <Border Background="#E1E9F8" Width="82" Height="82" CornerRadius="27"
                         HorizontalAlignment="Center" FlowDirection="LeftToRight">
-                    <Image Name="AppInfoIcon" Width="67" Height="67"
+                    <Image Name="AppInfoIcon" Width="64" Height="64"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            FlowDirection="LeftToRight"/>
                 </Border>
-                <TextBlock Name="AppInfoLabel" FontSize="23" FontWeight="SemiBold"
-                           Foreground="#252B38" TextAlignment="Center" Margin="0,13,0,0"/>
-                <TextBlock Name="AppInfoPackage" FontSize="12" Foreground="#697284"
+                <TextBlock Name="AppInfoLabel" FontSize="24" FontWeight="SemiBold"
+                           Foreground="#252B38" TextAlignment="Center" Margin="0,13,0,0" TextWrapping="Wrap"/>
+                <TextBlock Name="AppInfoPackage" FontSize="13" Foreground="#697284"
                            TextAlignment="Center" FlowDirection="LeftToRight"
                            Margin="0,5,0,18" TextWrapping="Wrap"/>
                 <Border Background="#E8EDF9" CornerRadius="27" Padding="7" Margin="0,0,0,20">
@@ -144,7 +144,7 @@
                         </Button>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="{DynamicResource Text_android_app_storage}" FontSize="13"
+                <TextBlock Text="{DynamicResource Text_android_app_storage}" FontSize="14"
                            Foreground="#415F91" FontWeight="SemiBold" Margin="12,0,0,9"/>
                 <Border Background="#EDF1F8" Padding="15,16" CornerRadius="24">
                     <StackPanel>
@@ -152,32 +152,32 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{DynamicResource Text_android_app_data}" FontSize="15"
+                            <TextBlock Text="{DynamicResource Text_android_app_data}" FontSize="16"
                                        Foreground="#273142"/>
                             <TextBlock Name="AppInfoDataSize" Grid.Column="1" Text="…"
-                                       Foreground="#677487" FontSize="14"/>
+                                       Foreground="#677487" FontSize="15"/>
                         </Grid>
                         <Grid Margin="0,0,0,13">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{DynamicResource Text_android_app_cache}" FontSize="15"
+                            <TextBlock Text="{DynamicResource Text_android_app_cache}" FontSize="16"
                                        Foreground="#273142"/>
                             <TextBlock Name="AppInfoCacheSize" Grid.Column="1" Text="…"
-                                       Foreground="#677487" FontSize="14"/>
+                                       Foreground="#677487" FontSize="15"/>
                         </Grid>
                         <Button Name="AppInfoClearCache"
                                 Content="{DynamicResource Text_android_clear_cache}"
-                                Foreground="#3C6292" HorizontalAlignment="Stretch"/>
+                                Foreground="#3C6292" HorizontalAlignment="Stretch" MinHeight="52"/>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="{DynamicResource Text_android_app_permissions}" FontSize="13"
+                <TextBlock Text="{DynamicResource Text_android_app_permissions}" FontSize="14"
                            Foreground="#415F91" FontWeight="SemiBold" Margin="12,22,0,9"/>
                 <Border Background="#EDF1F8" Padding="5" CornerRadius="24">
                     <StackPanel>
                         <Button Name="AppInfoPermissions"
                                 Content="{DynamicResource Text_android_app_inspect}"
-                                Foreground="#283142"/>
+                                Foreground="#283142" MinHeight="56"/>
                         <Border Height="1" Background="#D2DBEB" Margin="12,0"/>
                         <Button Name="AppInfoProxy"
                                 Content="{DynamicResource Text_android_app_network}"
