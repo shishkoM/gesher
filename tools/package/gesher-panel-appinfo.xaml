@@ -143,13 +143,13 @@
                         <Button Name="AppInfoLaunch" Grid.Column="0" MinWidth="48" Margin="0,0,4,0"
                                 AutomationProperties.Name="{DynamicResource Text_android_app_open}">
                             <TextBlock Text="{DynamicResource Text_android_app_open}"
-                                       TextAlignment="Center" TextWrapping="Wrap" MaxHeight="54"
+                                       TextAlignment="Center" TextWrapping="Wrap"
                                        HorizontalAlignment="Center" Foreground="#385F90" FontWeight="SemiBold"/>
                         </Button>
                         <Button Name="AppInfoUninstall" Grid.Column="1" MinWidth="48" Margin="4,0,0,0"
                                 AutomationProperties.Name="{DynamicResource Text_android_app_uninstall}">
                             <TextBlock Text="{DynamicResource Text_android_app_uninstall}"
-                                       TextAlignment="Center" TextWrapping="Wrap" MaxHeight="54"
+                                       TextAlignment="Center" TextWrapping="Wrap"
                                        HorizontalAlignment="Center" Foreground="#A33333" FontWeight="SemiBold"/>
                         </Button>
                     </Grid>
