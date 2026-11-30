@@ -12,7 +12,7 @@
         <!-- Android Settings filled/tonal buttons preserve WPF access keys and focus. -->
         <Style TargetType="Button">
             <Setter Property="Padding" Value="16,10"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -97,7 +97,7 @@
         <Style TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="Foreground" Value="#191C20"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -247,6 +247,15 @@
                     <Path Name="AndroidWifiIcon" Data="M1,6 Q12,-3 23,6 M5,10 Q12,4 19,10 M9,14 Q12,11 15,14"
                           Stroke="#30343A" StrokeThickness="2" StrokeStartLineCap="Round" Width="22" Height="18"
                           Stretch="Uniform" Visibility="Collapsed" Margin="0,0,10,0"/>
+                    <Grid Name="AndroidBatteryIcon" Width="23" Height="18" Visibility="Collapsed" Margin="0,0,5,0" VerticalAlignment="Center">
+                        <Border Width="20" Height="14" BorderBrush="#30343A" BorderThickness="1.5"
+                                Background="Transparent" CornerRadius="3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Border Name="AndroidBatteryFill" Width="10" Height="8" CornerRadius="1"
+                                    Background="#30343A" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                        </Border>
+                        <Border Width="2" Height="6" Background="#30343A" CornerRadius="0,1,1,0"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
                     <TextBlock Name="AndroidBatteryText" FontSize="12" Foreground="#30343A" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </StackPanel>
             </Grid>
@@ -256,11 +265,11 @@
             <ScrollViewer Name="HomePage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="22,30,22,16">
                     <TextBlock Text="{DynamicResource Text_cp_android_welcome}" FontSize="13" Foreground="#74777F"/>
-                    <TextBlock Text="Gesher" FontSize="38" FontWeight="SemiBold" Foreground="#191C20" Margin="0,2,0,28"/>
+                    <TextBlock Text="{DynamicResource Text_brand}" FontSize="30" FontWeight="SemiBold" Foreground="#191C20" Margin="0,2,0,24"/>
                     <Button Name="BtnHomeSettings" HorizontalContentAlignment="Left" Background="#E1E9F4"
                             BorderThickness="0" Padding="18,17" Margin="0,0,0,26">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="25" Foreground="#284777"
+                            <TextBlock Text="&#x2699;" FontFamily="Segoe UI Symbol" FontSize="27" Foreground="#284777"
                                        FlowDirection="LeftToRight" Margin="0,0,16,0"/>
                             <TextBlock Text="{DynamicResource Text_cp_android_settings}" FontSize="17" Foreground="#191C20"
                                        VerticalAlignment="Center"/>
@@ -306,7 +315,7 @@
         <Border Grid.Row="0" Background="Transparent" Padding="6,12" Margin="0,0,0,12">
             <StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="28" Foreground="#415F91"
+                    <TextBlock Text="&#x2699;" FontFamily="Segoe UI Symbol" FontSize="29" Foreground="#415F91"
                                FlowDirection="LeftToRight" Margin="0,0,13,0"/>
                     <TextBlock Text="{DynamicResource Text_cp_android_settings}" FontSize="30" FontWeight="SemiBold" Foreground="#191C20"/>
                 </StackPanel>
@@ -459,13 +468,13 @@
                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
                     <TextBlock Name="AppSearchPlaceholder" Text="{DynamicResource Text_cp_apps_search_placeholder}"
                                FontSize="13" Foreground="#74777F" VerticalAlignment="Center" Margin="32,0,30,0" IsHitTestVisible="False"/>
-                    <Button Name="BtnClearAppSearch" Content="&#x2715;" ToolTip="{DynamicResource Text_cp_apps_search_clear}"
+                    <Button Name="BtnClearAppSearch" Content="&#x2715;" MinWidth="48" ToolTip="{DynamicResource Text_cp_apps_search_clear}"
                             AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Padding="6,2"
                             FontSize="11" BorderThickness="0" Background="Transparent" Foreground="#74777F" Visibility="Collapsed"/>
                 </Grid>
 
-                <TextBlock Name="AppSearchNoMatches" Grid.Row="2" Text="{DynamicResource Text_cp_apps_search_no_matches}"
+                <TextBlock Name="AppSearchNoMatches" Grid.Row="2" Text="{DynamicResource Text_cp_apps_search_no_matches}" TextWrapping="Wrap" TextAlignment="Center"
                            FontSize="13" Foreground="#74777F" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
                     <ItemsControl Name="AppsList" Grid.Row="2"
                                   ScrollViewer.CanContentScroll="True"
@@ -499,8 +508,8 @@
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold" Foreground="#191C20"/>
-                                                <TextBlock Text="{Binding Package}" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold" Foreground="#191C20"/>
+                                                <TextBlock Text="{Binding Package}" ToolTip="{Binding Package}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
                                                 <TextBlock Text="{Binding ProxyText}" Visibility="{Binding ProxyVisibility}"
                                                            FontSize="12" Foreground="#284777" Margin="0,2,0,0"/>
                                             </StackPanel>
@@ -580,7 +589,7 @@
                     </Grid.ColumnDefinitions>
                     <Button Name="BtnAppInfoBack" Grid.Column="0" Content="&#x2190;" FontSize="25" FontWeight="Normal"
                             Background="Transparent" BorderThickness="0" Padding="6" MinHeight="44"
-                            ToolTip="{DynamicResource Text_cp_android_back}"/>
+                            ToolTip="{DynamicResource Text_cp_android_back}" AutomationProperties.Name="{DynamicResource Text_cp_android_back}"/>
                     <TextBlock Grid.Column="1" Text="{DynamicResource Text_cp_btn_app_info}" FontSize="23"
                                FontWeight="SemiBold" Foreground="#191C20" VerticalAlignment="Center" Margin="9,0,0,0"/>
                 </Grid>
@@ -611,12 +620,12 @@
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Title}" Foreground="#191C20" FontSize="16"
                                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="Gesher" Foreground="#74777F" FontSize="12" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{DynamicResource Text_brand}" Foreground="#74777F" FontSize="12" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Name="BtnCloseRecent" Grid.Column="1" Tag="{Binding}" Content="&#x2715;"
                                                     Background="#FFFFFF" BorderThickness="0" Padding="0"
-                                                    Width="34" Height="34" VerticalAlignment="Top" HorizontalAlignment="Right"
+                                                    Width="48" Height="48" VerticalAlignment="Top" HorizontalAlignment="Right"
                                                     FontSize="14" ToolTip="{DynamicResource Text_cp_android_close_app}"/>
                                         </Grid>
                                     </Border>
@@ -640,13 +649,13 @@
                 </Grid.ColumnDefinitions>
                 <Button Name="NavBack" Grid.Column="0" Content="&#x25C0;" FontSize="19" ToolTip="{DynamicResource Text_cp_android_back}"
                         AutomationProperties.Name="{DynamicResource Text_cp_android_back}" Background="Transparent"
-                        BorderThickness="0" Padding="8,3" MinHeight="42"/>
+                        BorderThickness="0" Padding="8,3" MinHeight="48"/>
                 <Button Name="NavHome" Grid.Column="1" Content="&#x25CF;" FontSize="22" ToolTip="{DynamicResource Text_cp_android_home}"
                         AutomationProperties.Name="{DynamicResource Text_cp_android_home}" Background="Transparent"
-                        BorderThickness="0" Padding="8,3" MinHeight="42"/>
+                        BorderThickness="0" Padding="8,3" MinHeight="48"/>
                 <Button Name="NavRecents" Grid.Column="2" Content="&#x25A1;" FontSize="25" ToolTip="{DynamicResource Text_cp_android_recents}"
                         AutomationProperties.Name="{DynamicResource Text_cp_android_recents}" Background="Transparent"
-                        BorderThickness="0" Padding="8,3" MinHeight="42"/>
+                        BorderThickness="0" Padding="8,3" MinHeight="48"/>
             </Grid>
         </Border>
     </Grid>

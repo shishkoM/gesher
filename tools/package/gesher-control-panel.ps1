@@ -701,6 +701,8 @@ $navRecents = $window.FindName('NavRecents')
 $androidClock = $window.FindName('AndroidClock')
 $androidWifiIcon = $window.FindName('AndroidWifiIcon')
 $androidBatteryText = $window.FindName('AndroidBatteryText')
+$androidBatteryIcon = $window.FindName('AndroidBatteryIcon')
+$androidBatteryFill = $window.FindName('AndroidBatteryFill')
 $script:PanelPage = 'Home'
 $script:PageBeforeRecents = 'Home'
 $script:InlineAppInfo = $null
@@ -723,10 +725,22 @@ function Update-AndroidStatusView {
         $noBattery = (([int]$power.BatteryChargeStatus -band
             [int][System.Windows.Forms.BatteryChargeStatus]::NoSystemBattery) -ne 0)
         if (-not $noBattery -and $power.BatteryLifePercent -ge 0) {
-            $androidBatteryText.Text = ('{0}%' -f [Math]::Round(100 * $power.BatteryLifePercent))
+            $charge = [Math]::Max(0, [Math]::Min(1, [double]$power.BatteryLifePercent))
+            $androidBatteryText.Text = ('{0}%' -f [Math]::Round(100 * $charge))
+            $androidBatteryFill.Width = [Math]::Max(1, [Math]::Round(13 * $charge))
+            $androidBatteryFill.Background = if ($charge -le 0.15) {
+                [System.Windows.Media.Brushes]::Firebrick
+            } else { [System.Windows.Media.Brushes]::DarkSlateGray }
+            $androidBatteryIcon.Visibility = 'Visible'
             $androidBatteryText.Visibility = 'Visible'
-        } else { $androidBatteryText.Visibility = 'Collapsed' }
-    } catch { $androidBatteryText.Visibility = 'Collapsed' }
+        } else {
+            $androidBatteryIcon.Visibility = 'Collapsed'
+            $androidBatteryText.Visibility = 'Collapsed'
+        }
+    } catch {
+        $androidBatteryIcon.Visibility = 'Collapsed'
+        $androidBatteryText.Visibility = 'Collapsed'
+    }
 }
 
 function Update-RecentAppsView {
@@ -797,6 +811,7 @@ function Show-PanelInlineAppInfo($dialog) {
     }
 }
 
+$navBack.Content = if ($isHe) { [char]0x25B6 } else { [char]0x25C0 }
 $btnHomeSettings.Add_Click({ Show-PanelPage 'Settings' })
 $btnAppInfoBack.Add_Click({ Close-PanelInlineAppInfo 'Settings' })
 $navHome.Add_Click({
