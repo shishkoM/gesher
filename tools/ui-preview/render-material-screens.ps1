@@ -24,6 +24,8 @@ $settings = $window.FindName('AndroidSettingsPage')
 $recent = $window.FindName('AndroidRecentAppsPage')
 $categories = $window.FindName('AndroidSettingsCategories')
 $detail = $window.FindName('AndroidSettingsDetail')
+$legacyPanel = $window.FindName('PanelScroll')
+$launcherApps = $window.FindName('AndroidHomeApps')
 $battery = $window.FindName('AndroidBatteryPage')
 $notify = $window.FindName('AndroidNotificationsPage')
 $storage = $window.FindName('AndroidStoragePage')
@@ -46,12 +48,18 @@ function Save-WpfSnapshot([string] $Name) {
 }
 try {
     $homeScreen.Visibility='Visible';$settings.Visibility='Collapsed';$recent.Visibility='Collapsed'
-    $window.FindName('AndroidNoApps').Visibility = 'Visible'
+    $legacyPanel.Visibility='Collapsed'
+    $launcherApps.ItemsSource = @([PSCustomObject]@{ Package='__gesher_settings__'; Label='Settings'; IconImage=$null })
+    $window.FindName('AndroidNoApps').Visibility = 'Collapsed'
+    $window.FindName('AndroidSystemTime').Text = '9:41'
+    $window.FindName('AndroidHomeClock').Text = '09:41'
+    $window.FindName('AndroidHomeDate').Text = 'Monday, November 30'
     Save-WpfSnapshot '01-home'
     $homeScreen.Visibility='Collapsed';$settings.Visibility='Visible';$categories.Visibility='Visible'
     $detail.Visibility='Collapsed'
     Save-WpfSnapshot '02-settings'
     $categories.Visibility='Collapsed';$detail.Visibility='Visible'
+    $legacyPanel.Visibility='Collapsed'
     $battery.Visibility='Visible';$notify.Visibility='Collapsed'
     $storage.Visibility='Collapsed';$bluetooth.Visibility='Collapsed'
     $window.FindName('AndroidSettingsPageTitle').Text = 'Battery'
