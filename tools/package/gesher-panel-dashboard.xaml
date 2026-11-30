@@ -280,7 +280,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="TouchArea" CornerRadius="18" Background="{TemplateBinding Background}">
+                        <Border x:Name="TouchArea" CornerRadius="18" Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -289,6 +289,13 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="TouchArea" Property="Background" Value="#D4E0F2"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TouchArea" Property="Background" Value="#D1DFF3"/>
+                                <Setter TargetName="TouchArea" Property="BorderBrush" Value="#415F91"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TouchArea" Property="Opacity" Value="0.38"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -395,10 +402,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CommandSurface" Property="Background" Value="#D5E3F6"/>
+                                <Setter TargetName="CommandSurface" Property="Opacity" Value="0.90"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="CommandSurface" Property="Background" Value="#C5D9F1"/>
+                                <Setter TargetName="CommandSurface" Property="Opacity" Value="0.76"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="CommandSurface" Property="BorderBrush" Value="#415F91"/>
@@ -411,6 +418,59 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <!-- Native WPF radio semantics with an Android-style Material control template. -->
+        <Style TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="56"/>
+            <Setter Property="MinWidth" Value="48"/>
+            <Setter Property="Foreground" Value="#25354D"/>
+            <Setter Property="Padding" Value="10,12"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="RadioSurface" Background="Transparent" CornerRadius="16"
+                                Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" Width="24" Height="24" VerticalAlignment="Center">
+                                    <Ellipse x:Name="RadioRing" Stroke="#686F80" StrokeThickness="2" Fill="Transparent"/>
+                                    <Ellipse x:Name="RadioDot" Margin="7" Fill="#415F91" Visibility="Collapsed"/>
+                                </Grid>
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0"
+                                                  RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="RadioRing" Property="Stroke" Value="#415F91"/>
+                                <Setter TargetName="RadioDot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RadioSurface" Property="Background" Value="#E0E8F6"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="RadioSurface" Property="BorderBrush" Value="#415F91"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RadioSurface" Property="Opacity" Value="0.80"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="RadioSurface" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="AndroidDangerCommand" TargetType="Button" BasedOn="{StaticResource AndroidCommandRow}">
+            <Setter Property="Background" Value="#F9DEDC"/>
+            <Setter Property="Foreground" Value="#8C1D18"/>
+            <Setter Property="BorderBrush" Value="#8C1D18"/>
         </Style>
     </Window.Resources>
 
@@ -582,7 +642,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Name="AndroidNoApps" Text="{DynamicResource Text_android_no_apps}"
+                    <TextBlock Name="AndroidNoApps" AutomationProperties.LiveSetting="Polite" Text="{DynamicResource Text_android_no_apps}"
                                Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"
                                Foreground="#4F5F79" FontSize="15" Margin="24,40,24,0"/>
                 </StackPanel>
@@ -627,7 +687,7 @@
                            Text="{DynamicResource Text_android_settings}" FontWeight="SemiBold"
                            FontSize="28" Foreground="#222633" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 <!-- v0.3.5's new support action: available in the Settings toolbar, not a large home banner. -->
-                <Button Name="BtnSponsorHeader" Grid.Column="2" Width="44" Height="42" MinHeight="42"
+                <Button Name="BtnSponsorHeader" Grid.Column="2" Width="48" Height="48" MinHeight="48"
                         Padding="10" Margin="6,0,0,0" Background="#FCE8F3" BorderBrush="#F9D6E9"
                         Foreground="#AC356D" VerticalAlignment="Center"
                         ToolTip="{DynamicResource Text_cp_btn_sponsor_header}"
@@ -926,7 +986,7 @@
                     </Button>
                         </StackPanel>
                     </Border>
-                    <TextBlock Name="AndroidSettingsNoMatches" Text="{DynamicResource Text_android_search_no_matches}"
+                    <TextBlock Name="AndroidSettingsNoMatches" AutomationProperties.LiveSetting="Polite" Text="{DynamicResource Text_android_search_no_matches}"
                                Visibility="Collapsed" TextAlignment="Center" Foreground="#646974"
                                Margin="10,34,10,0" FontSize="15" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -947,10 +1007,10 @@
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Text_android_notifications_popup_style}" FontSize="15"
                                            Foreground="#25354D" FontWeight="SemiBold" Margin="2,6,0,10"/>
-                                <RadioButton Name="AndroidNotifyWindows" GroupName="NotifyStyle"
+                                <RadioButton Name="AndroidNotifyWindows" AutomationProperties.HelpText="{DynamicResource Text_android_notifications_note}" GroupName="NotifyStyle"
                                              Content="{DynamicResource Text_android_notifications_windows}"
                                              FontSize="16" Foreground="#25354D" MinHeight="56"/>
-                                <RadioButton Name="AndroidNotifyAndroid" GroupName="NotifyStyle"
+                                <RadioButton Name="AndroidNotifyAndroid" AutomationProperties.HelpText="{DynamicResource Text_android_notifications_note}" GroupName="NotifyStyle"
                                              Content="{DynamicResource Text_android_notifications_android}"
                                              FontSize="16" Foreground="#25354D" MinHeight="56"/>
                             </StackPanel>
@@ -1027,7 +1087,7 @@
                             <StackPanel>
                                 <Button Name="AndroidBluetoothOpenWindows" Style="{StaticResource AndroidActionRow}"
                                         Content="{DynamicResource Text_android_bluetooth_pair}"/>
-                                <Button Name="AndroidBluetoothRefresh" Style="{StaticResource AndroidCommandRow}"
+                                <Button Name="AndroidBluetoothRefresh" Style="{StaticResource AndroidCommandRow}" AutomationProperties.Name="{DynamicResource Text_android_bluetooth_refresh}"
                                         Content="{DynamicResource Text_android_bluetooth_refresh}"/>
                             </StackPanel>
                         </Border>
@@ -1187,7 +1247,7 @@
                         <Button Name="BtnGoogleLogin" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_google_login}"/>
                         <Button Name="BtnMicrogSettings" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_microg_settings}"/>
                         <Button Name="BtnManageAccounts" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_manage_accounts}"/>
-                        <Button Name="BtnDisableMicrog" Style="{StaticResource AndroidCommandRow}" Foreground="#BA1A1A" Content="{DynamicResource Text_cp_btn_disable_microg}"/>
+                        <Button Name="BtnDisableMicrog" Style="{StaticResource AndroidDangerCommand}" Content="{DynamicResource Text_cp_btn_disable_microg}"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -1283,7 +1343,7 @@
                 <StackPanel Grid.Row="0" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource Text_cp_apps_title}" FontSize="18" FontWeight="Bold" Foreground="#191C20"/>
-                        <TextBlock Text="{DynamicResource Text_cp_drag_drop_hint}" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
+                        <TextBlock Text="{DynamicResource Text_cp_drag_drop_hint}" FontSize="12" Foreground="#74777F" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
                     <WrapPanel Margin="0,12,0,0">
                         <Button Name="BtnProxyAll" Content="{DynamicResource Text_cp_btn_proxy_all}" ToolTip="{DynamicResource Text_cp_proxy_desc}" Margin="0,0,8,6"/>
@@ -1307,7 +1367,7 @@
                             FontSize="11" BorderThickness="0" Background="Transparent" Foreground="#74777F" Visibility="Collapsed"/>
                 </Grid>
 
-                <TextBlock Name="AppSearchNoMatches" Grid.Row="2" Text="{DynamicResource Text_cp_apps_search_no_matches}"
+                <TextBlock Name="AppSearchNoMatches" AutomationProperties.LiveSetting="Polite" Grid.Row="2" Text="{DynamicResource Text_cp_apps_search_no_matches}"
                            TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Foreground="#74777F" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
                     <ItemsControl Name="AppsList" Grid.Row="2"
                                   ScrollViewer.CanContentScroll="True"
@@ -1381,7 +1441,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Name="StatusMessage" Grid.Column="0" Text="{DynamicResource Text_cp_status_ready}" FontSize="13" Foreground="#44474E" VerticalAlignment="Center"/>
+                <TextBlock Name="StatusMessage" Grid.Column="0" Text="{DynamicResource Text_cp_status_ready}" FontSize="13" Foreground="#44474E" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 <ProgressBar Name="ActivityBar" Grid.Column="1" Width="140" Height="6" IsIndeterminate="False" Visibility="Hidden" VerticalAlignment="Center"/>
                 <Button Name="BtnOpenLogs" Grid.Column="2" Content="{DynamicResource Text_cp_btn_open_logs}" Padding="8,3" FontSize="13" BorderThickness="0" Foreground="#284777" Margin="12,0,0,0" VerticalAlignment="Center"/>
             </Grid>
@@ -1415,7 +1475,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="52"/>
                                         </Grid.ColumnDefinitions>
-                                        <Button Name="AndroidRecentActivate" Grid.Column="0"
+                                        <Button Name="AndroidRecentActivate" AutomationProperties.Name="{Binding Title}" Grid.Column="0"
                                                 Tag="{Binding}" Background="Transparent"
                                                 BorderThickness="0" HorizontalContentAlignment="Left"
                                                 MinHeight="96" Padding="15,13">
@@ -1441,7 +1501,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-                <TextBlock Name="AndroidRecentEmpty" Text="{DynamicResource Text_android_recent_empty}"
+                <TextBlock Name="AndroidRecentEmpty" AutomationProperties.LiveSetting="Polite" Text="{DynamicResource Text_android_recent_empty}"
                            TextWrapping="Wrap" Foreground="#68758C" FontSize="15"
                            TextAlignment="Center" HorizontalAlignment="Center"
                            VerticalAlignment="Center" Margin="24" Visibility="Collapsed"/>
