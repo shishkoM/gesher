@@ -3116,7 +3116,7 @@ function Update-AndroidHomeApps {
     $androidAppsCount.Text = ('{0} {1}' -f @($script:ViewState.AppItems).Count,
         (Get-GesherText 'android_apps_count_suffix'))
     $homeSearchHint.Visibility = if ($searchTerm) { 'Collapsed' } else { 'Visible' }
-    $homeClearSearch.Visibility = if ($searchTerm) { 'Visible' } else { 'Collapsed' }
+    if ($homeClearSearch) { $homeClearSearch.Visibility = if ($searchTerm) { 'Visible' } else { 'Collapsed' } }
 }
 
 $script:AndroidHostPrefs = Get-AndroidUiPreferences $root
@@ -3320,7 +3320,7 @@ function Go-AndroidBack {
 function Update-AndroidSettingsSearch {
     $query = ([string]$settingsSearch.Text).Trim()
     $settingsSearchHint.Visibility = if ($query) { 'Collapsed' } else { 'Visible' }
-    $settingsClearSearch.Visibility = if ($query) { 'Visible' } else { 'Collapsed' }
+    if ($settingsClearSearch) { $settingsClearSearch.Visibility = if ($query) { 'Visible' } else { 'Collapsed' } }
     $found = 0
     $general = 0
     $system = 0

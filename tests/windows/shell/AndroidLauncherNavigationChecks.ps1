@@ -51,6 +51,7 @@ $homeApps = $window.FindName('AndroidHomeApps')
 $homeEmpty = $window.FindName('AndroidNoApps')
 $homeSearch = $window.FindName('AndroidHomeSearch')
 $homeSearchHint = $window.FindName('AndroidHomeSearchHint')
+$homeClearSearch = $window.FindName('AndroidHomeClearSearch')
 $androidAppsCount = $window.FindName('AndroidAppsCount')
 $homePage = $window.FindName('AndroidHomePage')
 $settingsPage = $window.FindName('AndroidSettingsPage')
@@ -80,6 +81,9 @@ if ($androidAppsCount.Text -notmatch '^2 installed apps') { throw 'Installed app
 
 $homeSearch.Text = 'demo'
 Update-AndroidHomeApps
+if ($homeClearSearch.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'Search clear action must appear while home search is nonempty.'
+}
 if (@($homeApps.ItemsSource).Count -ne 1 -or
     @($homeApps.ItemsSource)[0].Package -ne 'com.example.demo') {
     throw 'Home search does not filter Android apps.'
@@ -92,6 +96,9 @@ if (@($homeApps.ItemsSource).Count -ne 1 -or
 }
 $homeSearch.Text = ''
 Update-AndroidHomeApps
+if ($homeClearSearch.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'Search clear action must hide when search is empty.'
+}
 
 Show-AndroidScreen 'home'
 if ($settingsPage.Visibility -ne [System.Windows.Visibility]::Collapsed) {
