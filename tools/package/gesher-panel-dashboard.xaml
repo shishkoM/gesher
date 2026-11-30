@@ -6,13 +6,15 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="{DynamicResource PanelFlowDirection}"
         FontFamily="Segoe UI Variable, Segoe UI, Tahoma, Arial"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="#F7F8FF"
         AllowDrop="True">
     <Window.Resources>
         <!-- Android Settings filled/tonal buttons preserve WPF access keys and focus. -->
         <Style TargetType="Button">
             <Setter Property="Padding" Value="16,10"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="MinWidth" Value="48"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -97,7 +99,7 @@
         <Style TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="Foreground" Value="#191C20"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -272,7 +274,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="6"/>
-            <Setter Property="MinHeight" Value="46"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -1225,10 +1227,10 @@
                         <TextBlock Text="{DynamicResource Text_cp_apps_title}" FontSize="16" FontWeight="Bold" Foreground="#191C20"/>
                         <TextBlock Text="{DynamicResource Text_cp_drag_drop_hint}" FontSize="12" Foreground="#74777F" Margin="0,2,0,0"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Name="BtnProxyAll" Content="{DynamicResource Text_cp_btn_proxy_all}" ToolTip="{DynamicResource Text_cp_proxy_desc}" Margin="0,0,8,0"/>
-                        <Button Name="BtnInstallApk" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Text_cp_btn_install_apk}"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Name="BtnProxyAll" Content="{DynamicResource Text_cp_btn_proxy_all}" ToolTip="{DynamicResource Text_cp_proxy_desc}" Margin="0,0,8,6"/>
+                        <Button Name="BtnInstallApk" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Text_cp_btn_install_apk}" Margin="0,0,0,6"/>
+                    </WrapPanel>
                 </StackPanel>
 
                 <!-- Filters the list by application name or package as the user types. -->
@@ -1241,14 +1243,14 @@
                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
                     <TextBlock Name="AppSearchPlaceholder" Text="{DynamicResource Text_cp_apps_search_placeholder}"
                                FontSize="13" Foreground="#74777F" VerticalAlignment="Center" Margin="32,0,30,0" IsHitTestVisible="False"/>
-                    <Button Name="BtnClearAppSearch" Content="&#x2715;" ToolTip="{DynamicResource Text_cp_apps_search_clear}"
+                    <Button Name="BtnClearAppSearch" Content="&#x2715;" MinWidth="48" ToolTip="{DynamicResource Text_cp_apps_search_clear}"
                             AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Padding="6,2"
                             FontSize="11" BorderThickness="0" Background="Transparent" Foreground="#74777F" Visibility="Collapsed"/>
                 </Grid>
 
                 <TextBlock Name="AppSearchNoMatches" Grid.Row="2" Text="{DynamicResource Text_cp_apps_search_no_matches}"
-                           FontSize="13" Foreground="#74777F" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
+                           TextWrapping="Wrap" TextAlignment="Center" FontSize="13" Foreground="#74777F" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
                     <ItemsControl Name="AppsList" Grid.Row="2"
                                   ScrollViewer.CanContentScroll="True"
                                   VirtualizingPanel.IsVirtualizing="True"
@@ -1283,9 +1285,9 @@
                                                    VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,5,0">
-                                            <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold"
+                                            <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" FontSize="15" FontWeight="SemiBold"
                                                        Foreground="#222B3A" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Package}" FontSize="12" Foreground="#647386"
+                                            <TextBlock Text="{Binding Package}" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
                                                        TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="26"
@@ -1353,21 +1355,21 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="43"/>
+                                            <ColumnDefinition Width="52"/>
                                         </Grid.ColumnDefinitions>
                                         <Button Name="AndroidRecentActivate" Grid.Column="0"
                                                 Tag="{Binding}" Background="Transparent"
                                                 BorderThickness="0" HorizontalContentAlignment="Left"
                                                 MinHeight="104" Padding="15,13">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                                                <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="16" FontWeight="SemiBold"
                                                            Foreground="#26344D" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Text="{DynamicResource Text_android_recent_window}" FontSize="12"
                                                            Foreground="#68758C" Margin="0,5,0,0"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Name="AndroidRecentClose" Grid.Column="1"
-                                                Tag="{Binding}" Width="34" Height="34" MinHeight="34"
+                                                Tag="{Binding}" Width="48" Height="48" MinHeight="48"
                                                 Background="#F8F8FF" BorderThickness="0" Padding="8"
                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
                                                 ToolTip="{DynamicResource Text_android_close_window}">
@@ -1395,20 +1397,20 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Button Name="AndroidNavBack" Style="{StaticResource AndroidNavigationButton}" Grid.Column="0" Background="Transparent"
-                        BorderThickness="0" Padding="6" MinHeight="46"
+                        BorderThickness="0" Padding="6" MinHeight="48"
                         ToolTip="{DynamicResource Text_android_back}"
                         AutomationProperties.Name="{DynamicResource Text_android_back}">
-                    <Path Data="M16,2 L4,10 L16,18 Z" Fill="#3B526F"
+                    <Path Data="M16,2 L4,10 L16,18 Z" Name="AndroidNavBackGlyph" RenderTransformOrigin="0.5,0.5" Fill="#3B526F"
                           Width="18" Height="18" Stretch="Uniform"/>
                 </Button>
                 <Button Name="AndroidGestureHome" Style="{StaticResource AndroidNavigationButton}" Grid.Column="1" Background="Transparent"
-                        BorderThickness="0" Padding="6" MinHeight="46"
+                        BorderThickness="0" Padding="6" MinHeight="48"
                         ToolTip="{DynamicResource Text_android_home}"
                         AutomationProperties.Name="{DynamicResource Text_android_home}">
                     <Ellipse Width="17" Height="17" Fill="#3B526F"/>
                 </Button>
                 <Button Name="AndroidNavRecents" Style="{StaticResource AndroidNavigationButton}" Grid.Column="2" Background="Transparent"
-                        BorderThickness="0" Padding="6" MinHeight="46"
+                        BorderThickness="0" Padding="6" MinHeight="48"
                         ToolTip="{DynamicResource Text_android_recents}"
                         AutomationProperties.Name="{DynamicResource Text_android_recents}">
                     <Path Data="M2,2 L18,2 L18,18 L2,18 Z" Fill="#3B526F"

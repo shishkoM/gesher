@@ -5,7 +5,8 @@
         MaxWidth="450" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="#F8F8FF" ResizeMode="CanResize"
         FlowDirection="{DynamicResource PanelFlowDirection}"
-        FontFamily="Segoe UI Variable, Segoe UI, Arial">
+        FontFamily="Segoe UI Variable, Segoe UI, Arial"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>

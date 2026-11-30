@@ -3340,6 +3340,11 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
     })
 ($window.FindName('AndroidGestureHome')).Add_Click({ Show-AndroidScreen 'home' })
 ($window.FindName('AndroidNavBack')).Add_Click({ Go-AndroidBack })
+# Android mirrors the back navigation glyph in right-to-left locales.
+if ($isHe) {
+    $backGlyph = $window.FindName('AndroidNavBackGlyph')
+    if ($backGlyph) { $backGlyph.RenderTransform = [System.Windows.Media.ScaleTransform]::new(-1, 1) }
+}
 ($window.FindName('AndroidNavRecents')).Add_Click({
     if ($script:AndroidPage -eq 'recents') {
         Show-AndroidScreen $script:AndroidPageBeforeRecents
