@@ -161,7 +161,7 @@ static inline void GesherHostDrawButton(const DRAWITEMSTRUCT* item,
     HGDIOBJ old_brush = SelectObject(item->hDC, brush);
     HGDIOBJ old_pen = SelectObject(item->hDC, pen);
     RECT bounds = item->rcItem;
-    int radius = MulDiv(12, dpi, 96);
+    int radius = MulDiv(18, dpi, 96);
     RoundRect(item->hDC, bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius);
     SelectObject(item->hDC, old_brush);
     SelectObject(item->hDC, old_pen);
@@ -384,19 +384,19 @@ static inline INT_PTR CALLBACK GesherHostPromptProc(HWND dialog, UINT message,
     WCHAR* copy = GesherHostEditCopy(state->message);
     if (copy == NULL) { EndDialog(dialog, IDCANCEL); return FALSE; }
     HWND heading = GesherHostControl(dialog, reading, L"STATIC", state->title,
-        align, GESHER_HOST_MESSAGE_HEADING, 16, 14, 300, 24);
+        align | SS_NOPREFIX, GESHER_HOST_MESSAGE_HEADING, 16, 15, 332, 30);
     /* Text that fits is ordinary dialog text, which screen readers announce
      * with the dialog like a message box; longer text gets a scrolling,
      * selectable read-only box instead of overflowing. */
     /* Like MessageBox, an error/question icon leads the message (on the right
      * for right-to-left text) and the message takes the remaining width. */
     BOOL has_icon = GesherHostIconResource(state->icon) != NULL;
-    int text_x = has_icon && !state->rtl ? 44 : 16;
-    int text_width = has_icon ? 272 : 300;
+    int text_x = has_icon && !state->rtl ? 48 : 16;
+    int text_width = has_icon ? 300 : 332;
     HWND icon = has_icon
         ? GesherHostControl(dialog, 0, L"STATIC", L"", SS_ICON | SS_CENTERIMAGE,
-            GESHER_HOST_MESSAGE_ICON, state->rtl ? 296 : 16, 44, 20, 20) : NULL;
-    RECT area = {text_x, 44, text_x + text_width, 168};
+            GESHER_HOST_MESSAGE_ICON, state->rtl ? 320 : 16, 50, 20, 20) : NULL;
+    RECT area = {text_x, 50, text_x + text_width, 206};
     BOOL fits = FALSE;
     HDC dc = MapDialogRect(dialog, &area) ? GetDC(dialog) : NULL;
     if (dc != NULL) {
@@ -411,19 +411,19 @@ static inline INT_PTR CALLBACK GesherHostPromptProc(HWND dialog, UINT message,
     HWND details = fits
         ? GesherHostControl(dialog, reading, L"STATIC", copy,
             align | SS_NOPREFIX | SS_EDITCONTROL, GESHER_HOST_MESSAGE_TEXT,
-            text_x, 44, text_width, 124)
+            text_x, 50, text_width, 156)
         : GesherHostControl(dialog, reading, L"EDIT", copy,
             ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER
             | WS_TABSTOP | (state->rtl ? ES_RIGHT : ES_LEFT),
-            GESHER_HOST_MESSAGE_TEXT, text_x, 44, text_width, 124);
+            GESHER_HOST_MESSAGE_TEXT, text_x, 50, text_width, 156);
     SecureZeroMemory(copy, (wcslen(copy) + 1) * sizeof(WCHAR));
     HeapFree(GetProcessHeap(), 0, copy);
     /* Create Deny first so Tab order follows the on-screen order. */
     HWND deny = state->negative != NULL
         ? GesherHostControl(dialog, 0, L"BUTTON", state->negative,
-            WS_TABSTOP | BS_OWNERDRAW, IDCANCEL, 134, 182, 86, 24) : NULL;
+            WS_TABSTOP | BS_OWNERDRAW, IDCANCEL, 132, 220, 100, 30) : NULL;
     HWND accept = GesherHostControl(dialog, 0, L"BUTTON", state->positive,
-        WS_TABSTOP | BS_OWNERDRAW, state->negative ? IDYES : IDOK, 230, 182, 86, 24);
+        WS_TABSTOP | BS_OWNERDRAW, state->negative ? IDYES : IDOK, 248, 220, 100, 30);
     /* The icon is decorative: a notice is still shown if only it fails. */
     (void)icon;
     if (!heading || !details || !accept || (state->negative && !deny)) {
@@ -496,8 +496,8 @@ static inline BOOL GesherHostPrompt(const WCHAR* title, const WCHAR* message,
   DLGTEMPLATE* layout = (DLGTEMPLATE*)buffer.words;
   layout->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
   layout->dwExtendedStyle = rtl ? WS_EX_RTLREADING : 0;
-  layout->cx = 332;
-  layout->cy = 218;
+  layout->cx = 364;
+  layout->cy = 262;
   WORD* at = (WORD*)(layout + 1);
   *at++ = 0;
   *at++ = 0;
