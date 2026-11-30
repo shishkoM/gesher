@@ -204,7 +204,7 @@
 - 170 PASS (source) — Safe recent close. Evidence: `CloseWindow`
 - 171 PASS (source) — Close target 48 square. Evidence: `Width="48" Height="48" VerticalAlignment="Top" HorizontalAlignment="Right"`
 - 172 PASS (source) — Recents brand localized. Evidence: `Text="{DynamicResource Text_brand}" Foreground="#74777F"`
-- 173 PASS (source) — Recents title tooltip. Evidence: `ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis"`
+- 173 PASS (source) — Recents title tooltip. Evidence: `ToolTip="{Binding Title}"` and `TextTrimming="CharacterEllipsis"`
 - 174 PASS (source) — No windows empty text. Evidence: `Text_cp_android_recents_empty`
 - 175 PASS (source) — Back navigation RTL. Evidence: `$navBack.Content = if ($isHe)`
 - 176 PASS (source) — Recents prior page tracked. Evidence: `$script:PageBeforeRecents = $script:PanelPage`
