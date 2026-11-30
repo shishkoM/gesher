@@ -414,6 +414,7 @@ jobs:
       # Artifacts wrap their included ZIP in a second ZIP. The release holds the
       # tested, actual ZIP as a directly downloadable file, once per successful run.
       - name: Publish direct preview ZIP as GitHub Release asset
+        continue-on-error: true # Fork token may lack Release write permission; tested CI artifacts remain available.
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
