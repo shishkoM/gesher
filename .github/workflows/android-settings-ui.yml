@@ -314,6 +314,7 @@ jobs:
           }
           # Emulate a 0.3.5.4 installation with an older panel left by a
           # previous UI preview, while the actual updater and runtime are new.
+          Copy-Item -LiteralPath 'preview/ui-messages.json' -Destination "$dir/ui-messages.json" -Force
           foreach ($file in @('gesher-update.ps1','gesher-runtime-files.ps1',
                               'gesher-panel-actions.ps1','gesher-ui.ps1')) {
             Copy-Item -LiteralPath "tools/package/$file" -Destination "$dir/$file" -Force
