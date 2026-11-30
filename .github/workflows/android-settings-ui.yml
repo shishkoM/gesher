@@ -21,6 +21,7 @@ on:
       - tools/package/gesher-android-appdata.ps1
       - tools/ui-preview/**
       - tests/windows/shell/AndroidLauncherNavigationChecks.ps1
+      - tests/windows/shell/AndroidMaterialParityChecks.ps1
       - tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
       - tests/windows/shell/AndroidInlineAppInfoChecks.ps1
       - compat/windows/host_dialog_theme.h
@@ -191,6 +192,10 @@ jobs:
         shell: powershell
         run: |
           tests/windows/shell/AndroidLauncherNavigationChecks.ps1
+      - name: Validate Material Settings navigation, accessibility and search
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidMaterialParityChecks.ps1
       - name: Open real Android App Info WPF windows
         shell: powershell
         run: |
