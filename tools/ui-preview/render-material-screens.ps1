@@ -19,7 +19,7 @@ foreach ($msg in $catalog.PSObject.Properties) {
     if ($msg.Value.en) { $window.Resources['Text_' + $msg.Name] = [string]$msg.Value.en }
 }
 $width = 412; $height = 824
-$home = $window.FindName('AndroidHomePage')
+$homeScreen = $window.FindName('AndroidHomePage')
 $settings = $window.FindName('AndroidSettingsPage')
 $recent = $window.FindName('AndroidRecentAppsPage')
 $categories = $window.FindName('AndroidSettingsCategories')
@@ -45,10 +45,10 @@ function Save-WpfSnapshot([string] $Name) {
     Write-Host "CAPTURE $Name $((Get-Item $dest).Length) bytes"
 }
 try {
-    $home.Visibility='Visible';$settings.Visibility='Collapsed';$recent.Visibility='Collapsed'
+    $homeScreen.Visibility='Visible';$settings.Visibility='Collapsed';$recent.Visibility='Collapsed'
     $window.FindName('AndroidNoApps').Visibility = 'Visible'
     Save-WpfSnapshot '01-home'
-    $home.Visibility='Collapsed';$settings.Visibility='Visible';$categories.Visibility='Visible'
+    $homeScreen.Visibility='Collapsed';$settings.Visibility='Visible';$categories.Visibility='Visible'
     $detail.Visibility='Collapsed'
     Save-WpfSnapshot '02-settings'
     $categories.Visibility='Collapsed';$detail.Visibility='Visible'
