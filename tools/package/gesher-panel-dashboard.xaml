@@ -1193,14 +1193,17 @@
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
-                                            <TextBlock Text="{DynamicResource Text_android_see_all_apps}"
+                                            <TextBlock Text="{DynamicResource Text_android_see_all_apps}" TextWrapping="Wrap"
                                                        FontSize="15" FontWeight="SemiBold" Foreground="#191C20"/>
                                             <TextBlock Name="AndroidAppsCount" FontSize="13"
                                                        Foreground="#55616F" Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="24"
-                                                   Foreground="#788090" VerticalAlignment="Center"
-                                                   HorizontalAlignment="Center" FlowDirection="LeftToRight"/>
+                                        <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#53647C"
+                                              StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Width="16" Height="24" Stretch="Uniform"
+                                              FlowDirection="{DynamicResource PanelFlowDirection}"
+                                              VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              IsHitTestVisible="False"/>
                                     </Grid>
                                 </Button>
                                 <Border Background="#D2D9E6" Height="1" Margin="66,0,14,0"/>
@@ -1209,7 +1212,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="58"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="25"/>
+                                            <ColumnDefinition Width="0"/>
                                         </Grid.ColumnDefinitions>
                                         <Border Grid.Column="0" Width="46" Height="46" CornerRadius="17"
                                                 Background="#D9EBDA" HorizontalAlignment="Center"
@@ -1224,9 +1227,7 @@
                                                        FontSize="13" Foreground="#55616F" TextWrapping="Wrap"
                                                        Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="24"
-                                                   Foreground="#788090" VerticalAlignment="Center"
-                                                   HorizontalAlignment="Center" FlowDirection="LeftToRight"/>
+                                        
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -1239,7 +1240,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="58"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="25"/>
+                                        <ColumnDefinition Width="0"/>
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Width="46" Height="46" CornerRadius="17"
                                             Background="#E4DDF6" VerticalAlignment="Center"
@@ -1255,9 +1256,7 @@
                                                    FontSize="13" Foreground="#55616F"
                                                    TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="24"
-                                               Foreground="#788090" VerticalAlignment="Center"
-                                               HorizontalAlignment="Center" FlowDirection="LeftToRight"/>
+                                    
                                 </Grid>
                             </Button>
                         </Border>
