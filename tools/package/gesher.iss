@@ -66,35 +66,39 @@ Name: "he"; MessagesFile: "compiler:Languages\Hebrew.isl"; InfoBeforeFile: "secu
 #include "ui-messages.iss"
 
 [Files]
+; Android 14+ dynamic-code admission checks access(path, W_OK). Gesher's POSIX
+; layer returns EACCES for FILE_ATTRIBUTE_READONLY, including bootclasspath
+; JARs that an app inspects with DexFile. Publish every installed code payload
+; as read-only; allow overwrite on upgrades and removal at uninstall.
 Source: "{#BuildDir}\dalvikvm.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\libgesher_account_crypto.so"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\libgesher_install_pipe.so"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\libgesher_webview_bridge.so"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\webview-auth-extension\manifest.json"; DestDir: "{app}\webview-auth-extension"; Flags: ignoreversion
 Source: "{#BuildDir}\webview-auth-extension\worker.js"; DestDir: "{app}\webview-auth-extension"; Flags: ignoreversion
-Source: "{#BuildDir}\core-oj.jar"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\core-libart.jar"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\core-icu4j.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\core-oj.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
+Source: "{#BuildDir}\core-libart.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
+Source: "{#BuildDir}\core-icu4j.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "{#BuildDir}\icudt*l.dat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\hello.dex"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\framework.jar"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\framework-res.apk"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\hello.dex"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
+Source: "{#BuildDir}\framework.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
+Source: "{#BuildDir}\framework-res.apk"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "{#BuildDir}\build.prop"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\gesher-app.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\gesher-app.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 ; The org.apache.http.legacy shared library (not on the boot class path), and
 ; its declaration: gesher-app.ps1 installs both under $ANDROID_ROOT.
-Source: "{#BuildDir}\org.apache.http.legacy.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\org.apache.http.legacy.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "etc\permissions\org.apache.http.legacy.xml"; DestDir: "{app}\etc\permissions"; Flags: ignoreversion
-Source: "{#BuildDir}\com.android.location.provider.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\com.android.location.provider.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "etc\permissions\com.android.location.provider.xml"; DestDir: "{app}\etc\permissions"; Flags: ignoreversion
 ; Android's android.test.base, android.test.mock and android.test.runner shared
 ; libraries (frameworks/base/test-*; JUnit 3 under the CPL, JUNIT-CPL-NOTICES.txt),
 ; with their declarations: gesher-app.ps1 installs them under $ANDROID_ROOT.
-Source: "{#BuildDir}\android.test.base.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\android.test.base.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "etc\permissions\android.test.base.xml"; DestDir: "{app}\etc\permissions"; Flags: ignoreversion
-Source: "{#BuildDir}\android.test.mock.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\android.test.mock.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "etc\permissions\android.test.mock.xml"; DestDir: "{app}\etc\permissions"; Flags: ignoreversion
-Source: "{#BuildDir}\android.test.runner.jar"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\android.test.runner.jar"; DestDir: "{app}"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 Source: "etc\permissions\android.test.runner.xml"; DestDir: "{app}\etc\permissions"; Flags: ignoreversion
 Source: "licenses\JUNIT-CPL-NOTICES.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "etc\permissions\privapp-permissions-microg.xml"; DestDir: "{app}\etc\permissions"; Flags: ignoreversion
