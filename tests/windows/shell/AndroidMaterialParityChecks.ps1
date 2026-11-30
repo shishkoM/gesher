@@ -42,10 +42,13 @@ foreach ($r in $entries) {
     if ($null -eq $b -or $b -isnot [System.Windows.Controls.Button]) {
         throw "Missing real Settings destination $($r.Id)"
     }
-    if ([string]::IsNullOrWhiteSpace([System.Windows.Automation.AutomationProperties]::GetName($b))) {
+    # DynamicResource values may not resolve in an unattached test Window.
+    # Validate the original markup's attached automation semantics instead.
+    $node = $xml.SelectSingleNode("//*[local-name()='Button' and @Name='SettingsNav$($r.Id)']")
+    if (-not $node -or -not $node.GetAttribute('AutomationProperties.Name')) {
         throw "Missing accessible destination name $($r.Id)"
     }
-    if ([string]::IsNullOrWhiteSpace([System.Windows.Automation.AutomationProperties]::GetHelpText($b))) {
+    if (-not $node.GetAttribute('AutomationProperties.HelpText')) {
         throw "Missing accessible description $($r.Id)"
     }
     if ($b.MinHeight -lt 48) { throw "Destination target too small: $($r.Id)" }
