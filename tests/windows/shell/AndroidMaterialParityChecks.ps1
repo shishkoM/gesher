@@ -23,6 +23,20 @@ $entries = @(
     @{ Id='Updates'; Key='updates'; Label='android_updates' },
     @{ Id='About'; Key='about'; Label='android_about' }
 )
+# The production launcher loads localized resources before showing the window.
+# Supply the same resource keys in this isolated contract test.
+$summaryLabels = @{
+    device='android_device_summary'; apps='android_apps_summary'
+    notifications='android_notifications_summary'; battery='android_battery_summary'
+    storage='android_storage_summary'; bluetooth='android_bluetooth_summary'
+    google='android_google_summary'; store='android_store_summary'
+    camera='android_camera_summary'; updates='android_updates_summary'
+    about='android_about_summary'
+}
+foreach ($route in $entries) {
+    $window.Resources["Text_$($route.Label)"] = $route.Id
+    $window.Resources["Text_$($summaryLabels[$route.Key])"] = $route.Key + ' description'
+}
 foreach ($r in $entries) {
     $b = $window.FindName("SettingsNav$($r.Id)")
     if ($null -eq $b -or $b -isnot [System.Windows.Controls.Button]) {
