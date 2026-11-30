@@ -1,0 +1,410 @@
+name: Android Settings UI validation and patch
+
+on:
+  push:
+    branches:
+      - feature/android-settings-ui
+      - feature/android-home-shell
+      - feature/android-preserved-navigation
+      - feature/android-ui-0.3.5
+    paths:
+      - tools/package/gesher-panel-dashboard.xaml
+      - tools/package/gesher-panel-confirm.xaml
+      - tools/package/gesher-panel-message.xaml
+      - tools/package/gesher-control-panel.ps1
+      - tools/package/ui-messages.json
+      - tools/package/gesher-panel-view.ps1
+      - tools/package/gesher-panel-native.ps1
+      - tools/package/gesher-panel-appinfo.xaml
+      - tools/package/gesher-android-host.ps1
+      - tools/package/gesher-android-appinfo.ps1
+      - tools/package/gesher-android-appdata.ps1
+      - tools/ui-preview/**
+      - tests/windows/shell/AndroidLauncherNavigationChecks.ps1
+      - tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
+      - tests/windows/shell/AndroidInlineAppInfoChecks.ps1
+      - compat/windows/host_dialog_theme.h
+      - compat/windows/android_heads_up.cc
+      - compat/windows/android_heads_up.h
+      - compat/windows/notifications.cc
+      - compat/windows/windows.cmake
+      - app/java/com/gesher/server/WindowsHost.java
+      - app/java/com/gesher/server/NotificationManagerService.java
+      - tests/windows/shell/AndroidNotificationStyleChecks.ps1
+      - tests/windows/shell/AndroidV035CompatibilityChecks.ps1
+      - .github/workflows/android-settings-ui.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Android home and Settings shell structure
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $x = Get-Content -LiteralPath 'tools/package/gesher-panel-dashboard.xaml' -Raw -Encoding UTF8
+          $p = Get-Content -LiteralPath 'tools/package/gesher-control-panel.ps1' -Raw -Encoding UTF8
+          $messages = Get-Content -LiteralPath 'tools/package/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($key in @('android_home','android_settings','android_install_title','android_back')) {
+            if ($null -eq $messages.messages.PSObject.Properties[$key]) { throw "Missing Android shell translation: $key" }
+          }
+          foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidHomeSearch','AndroidHomeSearchHint','AndroidSettingsPage','AndroidSettingsBack','AndroidSettingsSearch','AndroidSettingsDetail','AndroidAppsOverview','AndroidAppsInstall','AndroidAppsSeeAll','AndroidAppsNetwork','AndroidGestureHome','AndroidNavBack','AndroidNavRecents','AndroidRecentAppsPage','AndroidRecentWindows','AndroidInlineAppInfo','AndroidBatteryFill')) {
+            if ($x -notmatch ('Name="' + [regex]::Escape($name) + '"')) { throw "Missing UI element: $name" }
+          }
+          foreach ($function in @('Show-AndroidScreen','Go-AndroidBack','Update-AndroidHomeApps','Set-AndroidCategory')) {
+            if ($p -notmatch ('function ' + $function + '[\s({]')) { throw "Missing shell function: $function" }
+          }
+          # Settings is an icon alongside installed apps; all installation actions
+          # are in Settings > Apps. The former three-button dock must not reappear.
+          foreach ($old in @('AndroidHomeInstallButton','AndroidHomeSettingsButton','AndroidHomeAppsButton')) {
+            if ($x.Contains($old) -or $p.Contains($old)) { throw "Obsolete launcher shortcut: $old" }
+          }
+          foreach ($text in @('__gesher_settings__', 'Show-AndroidScreen ''allapps''',
+                              "Show-AndroidScreen 'apps'", 'AndroidAppsInstall', 'AndroidHomeSearch')) {
+            if (-not $p.Contains($text) -and -not $x.Contains($text)) {
+              throw "Missing launcher workflow: $text"
+            }
+          }
+          foreach ($key in @('android_search_apps','android_see_all_apps',
+                             'android_install_summary','android_apps_count_suffix')) {
+            if ($null -eq $messages.messages.PSObject.Properties[$key]) {
+              throw "Missing Settings app text: $key"
+            }
+          }
+          Write-Host 'PASS Android launcher and Settings structure'
+      - name: Validate PowerShell scripts and render XAML controls
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
+          foreach ($name in @('dashboard','confirm','message','appinfo')) {
+            $path = "tools/package/gesher-panel-$name.xaml"
+            [xml]$doc = [IO.File]::ReadAllText((Resolve-Path $path), [Text.Encoding]::UTF8)
+            $reader = [System.Xml.XmlNodeReader]::new($doc)
+            try {
+              $window = [System.Windows.Markup.XamlReader]::Load($reader)
+              if (-not ($window -is [System.Windows.Window])) { throw "$name did not load as a Window" }
+              if ($name -eq 'dashboard') {
+                if ($window.Width -gt 500 -or $window.Width -lt 360) { throw 'Android launcher no longer uses phone width' }
+                if ($window.FindName('AndroidSettingsBack').Visibility -ne 'Collapsed') { throw 'Settings retains a duplicate back arrow' }
+                $square = $window.FindName('AndroidNavRecents').Content
+                if (-not ($square -is [System.Windows.Shapes.Path]) -or
+                    -not ($square.Fill -is [System.Windows.Media.SolidColorBrush]) -or
+                    $square.Fill.Color.A -ne 255) { throw 'Recent apps square is not filled' }
+                foreach ($nav in @('AndroidNavBack','AndroidGestureHome','AndroidNavRecents')) {
+                  $button = $window.FindName($nav)
+                  if ($null -ne $button.FocusVisualStyle -or $null -eq $button.Template) {
+                    throw "Navigation focus chrome still enabled: $nav"
+                  }
+                }
+                foreach ($control in @('AndroidHomeApps','AndroidHomeSearch','AndroidAppsOverview','AndroidAppsInstall',
+                    'AppsList','AppSearch','BtnInstallApk','BtnToggleDevice','AutomaticUpdateChecks','CameraImagePickerFallback','ServicesCards','AndroidNavBack','AndroidNavRecents','AndroidRecentAppsPage','AndroidRecentWindows','AndroidInlineAppInfo','AndroidBatteryFill')) {
+                  if ($null -eq $window.FindName($control)) { throw "Missing $control" }
+                }
+              } elseif ($name -eq 'confirm') {
+                foreach ($control in @('BtnCancel','BtnConfirm','DialogMessage','DialogTitle')) {
+                  if ($null -eq $window.FindName($control)) { throw "Missing $control" }
+                }
+              } elseif ($name -eq 'appinfo') {
+                if ($window.FindName('AppInfoBack').Visibility -ne 'Collapsed') { throw 'App Info retains a duplicate back arrow' }
+                foreach ($control in @('AppInfoIcon','AppInfoLabel','AppInfoBack','AppInfoClearCache',
+                    'AppInfoDataSize','AppInfoCacheSize','AppInfoPermissions','AppInfoProxy',
+                    'AppInfoUninstall','AppInfoLaunch')) {
+                    if (-not $window.FindName($control)) { throw "Missing App Info control $control" }
+                }
+              } elseif ($null -eq $window.FindName('BtnOk')) {
+                throw 'Message dialog lost its OK control'
+              }
+              Write-Host "PASS XAML view $name"
+            } finally { $reader.Close() }
+          }
+          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1',
+            'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-panel-native.ps1')) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path "tools/package/$file"), [ref]$tokens, [ref]$errors)
+            if ($errors.Count -ne 0) { throw "$file PowerShell parser errors: $($errors | Out-String)" }
+            Write-Host "PASS PowerShell syntax $file"
+          }
+      - name: Validate Android notification styling and production contracts
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidNotificationStyleChecks.ps1
+      - name: Verify all new Gesher 0.3.5 Settings features survive the Android shell
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidV035CompatibilityChecks.ps1
+      - name: Compile Windows native Android heads-up renderer
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /c compat\windows\android_heads_up.cc /Fo:"%TEMP%\gesher-android-heads-up.obj"
+          if errorlevel 1 exit /b 1
+      - name: Compile native JNI notification bridge
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          if errorlevel 1 exit /b 1
+          if defined JAVA_HOME_17_X64 (set "JDK=%JAVA_HOME_17_X64%") else (set "JDK=%JAVA_HOME%")
+          if not exist "%JDK%\include\jni.h" exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /wd4996 /c compat\windows\notifications.cc /I"%JDK%\include" /I"%JDK%\include\win32" /Fo:"%TEMP%\gesher-notification-jni.obj"
+          if errorlevel 1 exit /b 1
+      - name: Verify live Windows status and safe asynchronous cache operations
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./tools/package/gesher-android-host.ps1
+          . ./tools/package/gesher-android-appdata.ps1
+          $status = Get-AndroidHostSnapshot
+          if ($status.WifiSignal -lt -1 -or $status.WifiSignal -gt 100) { throw 'Invalid WLAN signal quality' }
+          if ($status.BatteryAvailable -and ($status.BatteryPercent -lt 0 -or $status.BatteryPercent -gt 100)) {
+            throw 'Invalid battery percentage'
+          }
+          $profile = Join-Path $env:RUNNER_TEMP 'gesher-appinfo-storage-fixture'
+          $app = Get-GesherAppProfileDirectory $profile 'com.example.cachetest'
+          New-Item -ItemType Directory -Force -Path "$app/cache", "$app/files" | Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $app 'cache/temp.bin'), (New-Object byte[] 90))
+          [IO.File]::WriteAllBytes((Join-Path $app 'files/user.bin'), (New-Object byte[] 321))
+          $usage = [Gesher.AppStorage]::MeasureAsync($app)
+          if (-not $usage.Wait(15000)) { throw 'Storage measurement timed out' }
+          if ($usage.Result.CacheBytes -ne 90 -or $usage.Result.TotalBytes -ne 411) {
+            throw "Unexpected usage: $($usage.Result.TotalBytes), $($usage.Result.CacheBytes)"
+          }
+          $clear = [Gesher.AppStorage]::ClearCacheAsync($app)
+          if (-not $clear.Wait(15000) -or -not $clear.Result) { throw 'Cache operation failed' }
+          if ((Test-Path "$app/cache/temp.bin") -or -not (Test-Path "$app/files/user.bin")) {
+            throw 'Cache cleanup touched user data or left cache files behind'
+          }
+          $prefs = Get-AndroidUiPreferences $profile
+          Set-AndroidBatteryPreference $prefs.File $true
+          if (-not (Get-AndroidUiPreferences $profile).ShowBatteryPercent) { throw 'Battery preference did not persist' }
+          Set-AndroidBatteryPreference $prefs.File $false
+          if ((Get-AndroidUiPreferences $profile).ShowBatteryPercent) { throw 'Battery preference did not clear' }
+          Write-Host 'PASS real host status, persisted battery preference and safe async app cache'
+      - name: Exercise Android home, Settings and Apps navigation
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidLauncherNavigationChecks.ps1
+      - name: Open real Android App Info WPF windows
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
+      - name: Open App Info inside the existing Settings view
+        shell: powershell
+        run: |
+          tests/windows/shell/AndroidInlineAppInfoChecks.ps1
+      - name: Run UI and modal behavior contracts
+        shell: powershell
+        run: |
+          tests/windows/shell/UiLocalizationChecks.ps1
+          tests/windows/shell/ControlPanelActionChecks.ps1
+          tests/windows/shell/Issue32And33Contracts.ps1
+      - name: Check native permission presentation keeps its decision contract
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $native = [IO.File]::ReadAllText((Resolve-Path 'compat/credentials/exact_alarm_dialog.inc'))
+          foreach ($required in @(
+            'GesherHostThemeInit(&state->theme, dialog)',
+            'GesherHostThemeDispose(&state->theme)',
+            'GesherHostThemeEvent(dialog, &state->theme, message, wparam, lparam, -1)',
+            'state->result = (int)index * 2 + (allowed ? 1 : 0)',
+            'SendMessageW(dialog, DM_SETDEFID, IDCANCEL, 0)'
+          )) {
+            if (-not $native.Contains($required)) { throw "Native exact-alarm contract missing: $required" }
+          }
+          Write-Host 'PASS exact-alarm dialog presentation preserves default/cancellation semantics'
+      - name: Create source-level Android Settings theme patch
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          $source = @(
+            'tools/package/gesher-panel-dashboard.xaml',
+            'tools/package/gesher-panel-confirm.xaml',
+            'tools/package/gesher-panel-message.xaml',
+            'tools/package/gesher-control-panel.ps1',
+            'tools/package/gesher-panel-view.ps1',
+            'tools/package/gesher-panel-appinfo.xaml',
+            'tools/package/gesher-android-host.ps1',
+            'tools/package/gesher-android-appinfo.ps1',
+            'tools/package/gesher-android-appdata.ps1',
+            'tools/package/gesher-panel-native.ps1',
+            'app/java/com/gesher/server/WindowsHost.java',
+            'app/java/com/gesher/server/NotificationManagerService.java',
+            'compat/windows/android_heads_up.h',
+            'compat/windows/android_heads_up.cc',
+            'compat/windows/notifications.cc',
+            'compat/windows/windows.cmake',
+            'compat/windows/host_dialog_theme.h',
+            'compat/credentials/exact_alarm_dialog.inc'
+          )
+          Compress-Archive -LiteralPath $source -DestinationPath artifact/gesher-android-settings-source-patch.zip -Force
+          @'
+          This artifact is a source-only UI patch based on the official Gesher 0.3.5 source.
+          It includes native heads-up source but NOT a rebuilt Gesher runtime.
+          The UI preview ZIP updates only the PowerShell/XAML Settings UI.
+          The native Android heads-up renderer and permission dialog header must be compiled into Gesher.
+          The UI preview alone cannot replace the native notification backend.
+          Baseline: gesher-runtime/gesher v0.3.5 (c22882f00e86ac2f606df6d5f5e4888a2add8e8a).
+          The patch retains 0.3.5 account management, PC storage, updater
+          protections, support and Android runtime fixes.
+          No pull request has been created.
+          '@ | Set-Content -LiteralPath artifact/README.txt -Encoding UTF8
+      - name: Package reversible UI preview for an existing Gesher installation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = 'preview'
+          New-Item -ItemType Directory -Path $target -Force | Out-Null
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml',
+              'gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-view.ps1',
+              'gesher-panel-appinfo.xaml','gesher-android-host.ps1',
+              'gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-panel-native.ps1')) {
+            Copy-Item -LiteralPath "tools/package/$file" -Destination "$target/$file" -ErrorAction Stop
+          }
+          Copy-Item -LiteralPath 'tools/package/ui-messages.json' -Destination "$target/ui-messages.json" -ErrorAction Stop
+          foreach ($file in @('install-preview.ps1','open-preview.ps1','Install-Preview.cmd','Open-Preview.cmd','Restore-Original.cmd','README.txt')) {
+            Copy-Item -LiteralPath "tools/ui-preview/$file" -Destination "$target/$file" -ErrorAction Stop
+          }
+          # Catch mismatched message keys before allowing anyone to install the preview.
+          $catalog = Get-Content -LiteralPath 'tools/package/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+          foreach ($name in @('dashboard','confirm','message','appinfo')) {
+            $content = Get-Content -LiteralPath "tools/package/gesher-panel-$name.xaml" -Raw -Encoding UTF8
+            foreach ($match in [regex]::Matches($content, '\{DynamicResource Text_([A-Za-z0-9_]+)\}')) {
+              $null = $keys.Add($match.Groups[1].Value)
+            }
+          }
+          foreach ($psFile in @('gesher-control-panel.ps1','gesher-android-appinfo.ps1')) {
+            $panelScript = Get-Content -LiteralPath "tools/package/$psFile" -Raw -Encoding UTF8
+            foreach ($match in [regex]::Matches($panelScript, "Get-GesherText\s+['\x22]([A-Za-z0-9_]+)")) {
+              $null = $keys.Add($match.Groups[1].Value)
+            }
+          }
+          foreach ($key in $keys) {
+            $entry = $catalog.messages.PSObject.Properties[$key]
+            if ($null -eq $entry -or [string]::IsNullOrEmpty($entry.Value.en) -or
+                [string]::IsNullOrEmpty($entry.Value.he)) {
+              throw "Missing localization in preview bundle: $key"
+            }
+          }
+          Write-Host "PASS: All $($keys.Count) referenced UI text keys have English and Hebrew translations."
+          foreach ($file in @('install-preview.ps1', 'open-preview.ps1')) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path "preview/$file"), [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw "Preview installer parser errors: $($errors | Out-String)" }
+          }
+          Compress-Archive -LiteralPath (Get-ChildItem $target -File | ForEach-Object FullName) -DestinationPath gesher-android-settings-preview.zip -Force
+      - name: Smoke-test installation and restoration against an older locale catalog
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'gesher-preview-legacy-catalog'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          foreach ($file in @('gesher-control-panel.ps1', 'gesher-panel-dashboard.xaml', 'gesher-panel-confirm.xaml', 'gesher-panel-message.xaml')) {
+            Copy-Item -LiteralPath "preview/$file" -Destination "$dir/$file" -Force
+          }
+          # Simulate an existing older Gesher: the view loader knows only the
+          # original three views, so opening the new appinfo window would fail.
+          $oldView = Get-Content -LiteralPath 'preview/gesher-panel-view.ps1' -Raw -Encoding UTF8
+          $oldView = $oldView.Replace("'dashboard', 'confirm', 'message', 'appinfo'",
+                                      "'dashboard', 'confirm', 'message'")
+          Set-Content -LiteralPath "$dir/gesher-panel-view.ps1" -Value $oldView -Encoding UTF8
+          $expectedOldView = (Get-FileHash -LiteralPath "$dir/gesher-panel-view.ps1" -Algorithm SHA256).Hash
+          $oldCatalog = Get-Content -LiteralPath 'preview/ui-messages.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          # Reproduce the actual failure report: battery/BT keys are chosen
+          # dynamically, so regex scanning Get-GesherText 'literal' misses them.
+          $missing = @('cp_btn_manage_accounts','android_battery_discharging',
+                       'android_battery_charging','android_battery_no_battery',
+                       'android_bluetooth_available','android_bluetooth_no_radio',
+                       'android_cache_failed')
+          foreach ($key in $missing) { $oldCatalog.messages.PSObject.Properties.Remove($key) }
+          $oldCatalog | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$dir/ui-messages.json" -Encoding UTF8
+          $expectedOriginal = (Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash
+          & "preview/install-preview.ps1" -GesherDir $dir -NoLaunch
+          $updated = Get-Content -LiteralPath "$dir/ui-messages.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($key in $missing) {
+            $entry = $updated.messages.PSObject.Properties[$key]
+            if (-not $entry -or -not $entry.Value.he -or -not $entry.Value.en) {
+              throw "Installer failed to add missing runtime UI text $key"
+            }
+          }
+          # Check upgrading an already-applied preview: keep the ORIGINAL backup
+          # while repairing keys that were absent from the previous preview.
+          $updated.messages.PSObject.Properties.Remove('android_battery_discharging')
+          $updated.messages.android_battery_charging.he = 'CUSTOM TEST CHARGING'
+          $updated | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$dir/ui-messages.json" -Encoding UTF8
+          & "preview/install-preview.ps1" -GesherDir $dir -NoLaunch
+          $reinstalled = Get-Content -LiteralPath "$dir/ui-messages.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($null -eq $reinstalled.messages.android_battery_discharging -or
+              $reinstalled.messages.android_battery_charging.he -cne 'CUSTOM TEST CHARGING') {
+            throw 'Reinstall did not repair a missing key or overwrote an existing translation'
+          }
+          $newView = Get-Content -LiteralPath "$dir/gesher-panel-view.ps1" -Raw -Encoding UTF8
+          if ($newView -notmatch "'appinfo'") {
+            throw 'Preview did not update New-PanelView to support the appinfo window'
+          }
+          foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
+                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml','gesher-panel-native.ps1')) {
+            if (-not (Test-Path -LiteralPath "$dir/$file")) {
+              throw "Preview did not install $file"
+            }
+          }
+          & "preview/install-preview.ps1" -GesherDir $dir -Restore -NoLaunch
+          foreach ($file in @('gesher-android-host.ps1','gesher-android-appinfo.ps1',
+                              'gesher-android-appdata.ps1','gesher-panel-appinfo.xaml','gesher-panel-native.ps1')) {
+            if (Test-Path -LiteralPath "$dir/$file") {
+              throw "Restore did not remove preview-only file $file"
+            }
+          }
+          if ((Get-FileHash -LiteralPath "$dir/ui-messages.json" -Algorithm SHA256).Hash -ne $expectedOriginal) {
+            throw 'Restoration failed to preserve original locale catalog'
+          }
+          if ((Get-FileHash -LiteralPath "$dir/gesher-panel-view.ps1" -Algorithm SHA256).Hash -ne $expectedOldView) {
+            throw 'Restoration did not preserve the original Gesher view loader'
+          }
+          Write-Host 'PASS: missing dynamic battery/Bluetooth texts repaired on install and reinstall; original catalog restored byte-for-byte.'
+      # Artifacts wrap their included ZIP in a second ZIP. The release holds the
+      # tested, actual ZIP as a directly downloadable file, once per successful run.
+      - name: Publish direct preview ZIP as GitHub Release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'android-ui-035-build-${{ github.run_id }}-${{ github.run_attempt }}'
+          $asset = 'gesher-android-settings-preview.zip'
+          if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
+            throw 'Tested preview ZIP missing; refusing to publish'
+          }
+          gh release create $tag $asset --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "Gesher 0.3.5 Android UI build $env:GITHUB_RUN_NUMBER" --notes "Reversible Android UI preview for the official Gesher 0.3.5 ONLY. Upgrade to v0.3.5, then extract and run Install-Preview.cmd. Restore with Restore-Original.cmd. Android-style native heads-up notifications require rebuilding the Gesher runtime from this branch; the UI-only ZIP cannot enable them. All original 0.3.5 functionality is retained. Commit: $env:GITHUB_SHA." --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the direct ZIP asset failed' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify uploaded ZIP' }
+          $published = @($release.assets | Where-Object { $_.name -eq $asset })
+          if ($published.Count -ne 1 -or $published[0].size -le 0) {
+            throw 'Direct ZIP asset was not uploaded'
+          }
+          $url = [string]$published[0].browser_download_url
+          if (-not $url.EndsWith('/' + $asset)) { throw "Unexpected URL: $url" }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '### Direct preview ZIP (not nested)'
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "[$asset]($url)"
+          Write-Host "DIRECT_ZIP=$url"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gesher-android-settings-preview
+          path: gesher-android-settings-preview.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gesher-android-settings-source-patch
+          path: artifact/*
+          if-no-files-found: error
