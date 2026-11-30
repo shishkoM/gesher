@@ -22,6 +22,7 @@ on:
       - tools/ui-preview/**
       - tests/windows/shell/AndroidLauncherNavigationChecks.ps1
       - tests/windows/shell/AndroidMaterialParityChecks.ps1
+      - tests/windows/shell/android_material_contrast.py
       - tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
       - tests/windows/shell/AndroidInlineAppInfoChecks.ps1
       - compat/windows/host_dialog_theme.h
@@ -196,6 +197,10 @@ jobs:
         shell: powershell
         run: |
           tests/windows/shell/AndroidMaterialParityChecks.ps1
+      - name: Audit Material text contrast on literal UI surfaces
+        shell: pwsh
+        run: |
+          python tests/windows/shell/android_material_contrast.py
       - name: Open real Android App Info WPF windows
         shell: powershell
         run: |
