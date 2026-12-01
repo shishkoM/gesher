@@ -52,6 +52,23 @@ static void CALLBACK Inspect(HWND dialog, UINT message, UINT_PTR timer, DWORD ti
   HWND deny = GetDlgItem(dialog, IDNO);
   HWND allow = GetDlgItem(dialog, IDYES);
   Check(package && details && deny && allow, "all interactive controls exist");
+  /* Rounded host surface must not replace native and accessible permission
+   * controls, or change the safe default. */
+  HWND package_card = GetDlgItem(dialog, PERMISSION_PACKAGE_CARD);
+  HWND details_card = GetDlgItem(dialog, PERMISSION_DETAILS_CARD);
+  HWND close_button = GetDlgItem(dialog, IDCANCEL);
+  Check(package_card != NULL && details_card != NULL,
+      "permission form has both modern tonal containers");
+  Check(close_button != NULL && (GetWindowLongW(close_button, GWL_STYLE) & BS_TYPEMASK) == BS_OWNERDRAW,
+      "modern permission form has an explicit accessible close button");
+  Check((GetWindowLongW(package_card, GWL_STYLE) & SS_TYPEMASK) == SS_OWNERDRAW
+      && (GetWindowLongW(details_card, GWL_STYLE) & SS_TYPEMASK) == SS_OWNERDRAW,
+      "permission surfaces are drawn by the shared host instead of legacy edit borders");
+  Check(GesherHostHighContrast()
+      || ((GetWindowLongW(dialog, GWL_STYLE) & WS_CAPTION) == 0
+          && (GetWindowLongW(dialog, GWL_STYLE) & WS_SYSMENU) == 0),
+      "modern non-high-contrast consent has no legacy Windows caption");
+
   Check(GetWindow(dialog, GW_OWNER) == NULL && (GetWindowLongW(dialog, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0,
       "unowned, non-tool window gets its own taskbar button");
   Check((SendMessageW(dialog, WM_GETICON, ICON_BIG, 0) != 0) == expect_icon,
