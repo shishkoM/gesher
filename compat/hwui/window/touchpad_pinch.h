@@ -1,13 +1,14 @@
-// Gesher: Windows DirectManipulation touchpad pinch-to-zoom capture
-// (docs/input.md). Attached on the window's STA thread; translates Precision
-// Touchpad pinch gestures into pinch begin/update/end callbacks without
-// interfering with touchscreen WM_POINTER* input or 2-finger scrolling.
+// Gesher: Windows DirectManipulation touchpad pan and pinch capture.
+// Attached on the window's STA thread; touchscreen WM_POINTER* input and
+// ordinary wheel messages retain their existing paths.
 #pragma once
 
 #include <windows.h>
 
 #include <functional>
 #include <memory>
+
+#include "touchpad_gesture.h"
 
 struct IDirectManipulationManager;
 struct IDirectManipulationUpdateManager;
@@ -18,10 +19,12 @@ namespace gesher {
 class TouchpadPinch {
  public:
   static constexpr UINT_PTR kTimerId = 0x6790;
-  enum class Phase { kBegin, kUpdate, kEnd };
-  using Callback = std::function<void(Phase phase, float x, float y, float scale_factor)>;
+  enum class Phase { kBegin, kUpdate, kEnd, kScroll };
+  // delta is a pinch scale factor or vertical wheel notches; horizontal is
+  // horizontal wheel notches for kScroll and zero for pinch events.
+  using Callback = std::function<void(Phase phase, float x, float y, float delta, float horizontal)>;
 
-  // Attaches a DirectManipulation zoom-only viewport to `hwnd` (must be called
+  // Attaches a DirectManipulation pan-and-zoom viewport to `hwnd` (must be called
   // on the window's STA thread after COM initialization). Returns null if
   // DirectManipulation is unavailable on this system.
   static std::unique_ptr<TouchpadPinch> Attach(HWND hwnd, Callback callback);
@@ -52,7 +55,7 @@ class TouchpadPinch {
   class Handler;
   TouchpadPinch(HWND hwnd, Callback callback);
 
-  void Emit(Phase phase, float scale_factor);
+  void Emit(Phase phase, float delta, float horizontal = 0.0f);
   void StartTimer();
   void StopTimer();
   void ResetViewportTransform();
@@ -68,9 +71,8 @@ class TouchpadPinch {
   bool activated_ = false;
   bool timer_active_ = false;
   bool running_ = false;
-  bool pinching_ = false;
   int idle_timer_ticks_ = 0;
-  float last_scale_ = 1.0f;
+  TouchpadGesture gesture_;
   float anchor_x_ = 0.0f;
   float anchor_y_ = 0.0f;
 };
