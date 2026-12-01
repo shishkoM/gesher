@@ -732,6 +732,94 @@ static void remote_capabilities(const char* path) {
 #endif
 }
 
+
+#if !defined(_WIN32)
+static atomic_int posix_timer_calls;
+static void posix_timer_callback(union sigval value) {
+  if (value.sival_int == 1976)
+    atomic_fetch_add_explicit(&posix_timer_calls, 1, memory_order_release);
+}
+
+static void posix_timer_contract(void) {
+  struct sigevent ev = {0};
+  timer_t timer;
+  struct itimerspec spec = {0}, old = {0}, current = {0};
+
+  ev.sigev_notify = SIGEV_NONE;
+  if (timer_create(CLOCK_MONOTONIC, &ev, &timer) != 0) {
+    check(0, "create a POSIX timer without notification");
+    return;
+  }
+  check(timer_gettime(timer, &current) == 0 && current.it_value.tv_sec == 0 &&
+        current.it_value.tv_nsec == 0, "new timer is disarmed");
+  spec.it_value.tv_sec = 2;
+  check(timer_settime(timer, 0, &spec, &old) == 0 &&
+        old.it_value.tv_sec == 0 && old.it_value.tv_nsec == 0,
+        "arm timer and return old disarmed value");
+  check(timer_gettime(timer, &current) == 0 && current.it_value.tv_sec >= 1,
+        "armed timer has a real remaining duration");
+  spec.it_value.tv_nsec = 1000000000;
+  errno = 0;
+  check(timer_settime(timer, 0, &spec, NULL) == -1 && errno == EINVAL,
+        "invalid nanoseconds fail without changing timer");
+  memset(&spec, 0, sizeof(spec));
+  check(timer_settime(timer, 0, &spec, &old) == 0 &&
+        (old.it_value.tv_sec > 0 || old.it_value.tv_nsec > 0), "disarm returns remaining time");
+  check(timer_delete(timer) == 0, "delete the first timer");
+
+  int sig = SIGRTMIN;
+  sigset_t mask = one(sig), previous;
+  if (pthread_sigmask(SIG_BLOCK, &mask, &previous) != 0) {
+    check(0, "block timer notification signal");
+    return;
+  }
+  memset(&ev, 0, sizeof(ev));
+  ev.sigev_notify = SIGEV_SIGNAL;
+  ev.sigev_signo = sig;
+  ev.sigev_value.sival_int = 12345;
+  if (timer_create(CLOCK_MONOTONIC, &ev, &timer) != 0) {
+    check(0, "create signal timer");
+    pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return;
+  }
+  spec.it_value.tv_nsec = 20000000;
+  spec.it_interval.tv_nsec = 20000000;
+  check(timer_settime(timer, 0, &spec, NULL) == 0, "arm a periodic signal timer");
+  for (int i = 0; i < 12; ++i) step();
+  siginfo_t info = {0};
+  check(take(sig, &info, 2) == sig && info.si_code == SI_TIMER &&
+        info.si_value.sival_int == 12345, "timer notification contains SI_TIMER and original value");
+  check(timer_getoverrun(timer) >= 1, "blocked periodic expirations report overruns");
+  check(take(sig, &info, 2) == sig, "periodic notification fires again after dequeue");
+  memset(&spec, 0, sizeof(spec));
+  check(timer_settime(timer, 0, &spec, NULL) == 0, "disarm periodic timer");
+  check(timer_delete(timer) == 0, "delete periodic timer");
+  drain(sig);
+  pthread_sigmask(SIG_SETMASK, &previous, NULL);
+
+  memset(&ev, 0, sizeof(ev));
+  ev.sigev_notify = SIGEV_THREAD;
+  ev.sigev_notify_function = posix_timer_callback;
+  ev.sigev_value.sival_int = 1976;
+  if (timer_create(CLOCK_REALTIME, &ev, &timer) != 0) {
+    check(0, "create callback timer");
+    return;
+  }
+  check(clock_gettime(CLOCK_REALTIME, &spec.it_value) == 0, "read realtime for absolute timer");
+  spec.it_value.tv_nsec += 40000000;
+  if (spec.it_value.tv_nsec >= 1000000000) {
+    ++spec.it_value.tv_sec;
+    spec.it_value.tv_nsec -= 1000000000;
+  }
+  check(timer_settime(timer, TIMER_ABSTIME, &spec, NULL) == 0, "arm absolute one-shot callback");
+  for (int i = 0; i < 200 && atomic_load_explicit(&posix_timer_calls, memory_order_acquire) == 0; ++i)
+    step();
+  check(atomic_load_explicit(&posix_timer_calls, memory_order_acquire) == 1,
+        "guest callback executes with the original sigval exactly once");
+  check(timer_delete(timer) == 0, "delete callback timer");
+}
+#endif
+
 int main(int argc, char** argv) {
   if (argc < 2) return 2;
   if (strcmp(argv[1], "--child-remote-capability") == 0) {
@@ -768,6 +856,7 @@ int main(int argc, char** argv) {
   else if (strcmp(argv[1], "remote-capabilities") == 0) remote_capabilities(argc >= 3 ? argv[2] : argv[0]);
 #if !defined(_WIN32)
   else if (strcmp(argv[1], "interval-timer") == 0) interval_timer();
+  else if (strcmp(argv[1], "posix-timer") == 0) posix_timer_contract();
   else if (argc == 3 && strcmp(argv[1], "cross") == 0) cross_process(argv[2]);
   else if (argc == 3 && strcmp(argv[1], "stop") == 0) stop_continue(argv[2]);
   else if (argc == 3 && strcmp(argv[1], "status") == 0) exit_status(argv[2]);
