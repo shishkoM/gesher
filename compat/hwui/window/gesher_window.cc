@@ -226,15 +226,17 @@ void Window::AttachTouchpadPinch() {
   if (hwnd_ == nullptr) return;
   touchpad_pinch_ = TouchpadPinch::Attach(
       static_cast<HWND>(hwnd_),
-      [this](TouchpadPinch::Phase phase, float x, float y, float scale_factor) {
+      [this](TouchpadPinch::Phase phase, float x, float y, float delta, float horizontal) {
         WindowEvent e;
         e.time_ms = GetMessageTime();
-        e.type = phase == TouchpadPinch::Phase::kBegin    ? WindowEvent::kPinchBegin
+        e.type = phase == TouchpadPinch::Phase::kScroll   ? WindowEvent::kWheel
+                 : phase == TouchpadPinch::Phase::kBegin  ? WindowEvent::kPinchBegin
                  : phase == TouchpadPinch::Phase::kUpdate ? WindowEvent::kPinchUpdate
                                                           : WindowEvent::kPinchEnd;
         e.x = x;
         e.y = y;
-        e.delta = scale_factor;
+        e.delta = delta;
+        e.delta_x = horizontal;
         e.modifiers = Modifiers();
         Queue(e);
       });
