@@ -27,6 +27,7 @@
 
 #include "gesher_input.h"
 #include "gesher_window.h"
+#include "../../compat/hwui/window/touchpad_gesture.h"
 #include "keymap.h"
 #include "translate.h"
 #include "win32.h"
@@ -532,6 +533,37 @@ void TestChannel() {
     }
   }
   check(injected, "gesher_input_inject: shift+A arrives with META_SHIFT_ON|META_SHIFT_LEFT_ON");
+
+  // Exercise the actual transform classifier, not synthetic pinch events alone.
+  {
+    gesher::TouchpadGesture gesture;
+    const auto pan = gesture.Sample(1.0f, -30.0f, 15.0f);
+    const auto fractional = gesture.Sample(1.0001f, -30.5f, 15.5f);
+    const auto unchanged = gesture.Sample(1.0001f, -30.5f, 15.5f);
+    const auto pinch = gesture.Sample(1.1f, -40.0f, 20.0f);
+    const auto pinch_move = gesture.Sample(1.2f, -60.0f, 30.0f);
+    const auto pinch_back = gesture.Sample(1.0f, 0.0f, 0.0f);
+    bool ok = pan.horizontal == 0.5f && pan.vertical == 0.25f &&
+              fractional.horizontal > 0.0f && fractional.vertical > 0.0f &&
+              unchanged.horizontal == 0.0f && unchanged.vertical == 0.0f &&
+              pinch.begin_pinch && pinch.scale_factor > 1.0f &&
+              pinch.horizontal == 0.0f && pinch.vertical == 0.0f &&
+              !pinch_move.begin_pinch && pinch_move.scale_factor > 1.0f &&
+              pinch_move.horizontal == 0.0f && pinch_move.vertical == 0.0f &&
+              pinch_back.scale_factor < 1.0f && pinch_back.vertical == 0.0f &&
+              gesture.IsPinching();
+    gesture.Reset();
+    const auto reverse = gesture.Sample(1.0f, 30.0f, -15.0f);
+    const auto jump = gesture.Sample(1.0f, 10000.0f, 10000.0f);
+    const auto after_jump = gesture.Sample(1.0f, 10000.0f, 10001.0f);
+    gesher::TouchpadGesture other;
+    const auto independent = other.Sample(1.0f, 0.0f, 60.0f);
+    ok = ok && !gesture.IsPinching() && reverse.horizontal == -0.5f &&
+         reverse.vertical == -0.25f && jump.horizontal == 0.0f &&
+         jump.vertical == 0.0f && after_jump.vertical > 0.0f &&
+         independent.vertical == 1.0f;
+    check(ok, "touchpad transforms: fractional pan, pinch isolation, reset and independent windows");
+  }
 
   // Touchpad pinch (DirectManipulation WindowEvents -> MotionClassification::PINCH).
   WindowEvent pinch_begin = Event(WindowEvent::kPinchBegin);
