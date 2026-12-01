@@ -1513,7 +1513,13 @@ final class GesherWebViewProvider implements WebViewProvider, WebViewProvider.Vi
             bounds.shapeLength = 0;
             // Keep the complete scan: Z, alpha, outline, clipping and animation may
             // change without layout/scroll notifications, including inside callbacks.
-            if (visible) findHoles(bounds);
+            View fullCover;
+            try {
+                if (visible) findHoles(bounds);
+                fullCover = bounds.fullCover;
+            } finally {
+                bounds.fullCover = null;
+            }
             // Only a completed nested pass supersedes this collection. A failed
             // nested getter can be recovered by the outline provider or addShape's
             // fallback; it must not suppress the still-valid outer result. Keep an
@@ -1542,6 +1548,9 @@ final class GesherWebViewProvider implements WebViewProvider, WebViewProvider.Vi
                     what.append(i == 0 ? ": " : "; ").append(shapeName(holes[i])).append(' ')
                             .append(holes[i + 1]).append(',').append(holes[i + 2]).append('-')
                             .append(holes[i + 3]).append(',').append(holes[i + 4]);
+                }
+                if (fullCover != null) {
+                    what.append(" | full-cover candidate: ").append(describeFullCover(fullCover));
                 }
                 String line = what.toString();
                 if (!line.equals(mPlacedHolesLog)) GesherWebView.log(line);
@@ -1617,16 +1626,77 @@ final class GesherWebViewProvider implements WebViewProvider, WebViewProvider.Vi
         }
     }
 
+    // Only skip framework views whose visual and input state is known to be empty.
+    // Custom drawing, input listeners and unknown state retain the existing behavior.
+    private static final java.lang.reflect.Field VIEW_LISTENER_INFO = optionalViewField("mListenerInfo");
+    private static final java.lang.reflect.Field VIEW_OVERLAY = optionalViewField("mOverlay");
+
+    private static java.lang.reflect.Field optionalViewField(String name) {
+        try {
+            java.lang.reflect.Field field = View.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean isPassiveTransparentView(View v) {
+        Class<?> type = v.getClass();
+        if (type != View.class && type != android.widget.FrameLayout.class
+                && type != android.widget.Space.class) return false;
+        Drawable background = v.getBackground();
+        if (background != null && (background.getClass() != android.graphics.drawable.ColorDrawable.class
+                || background.getAlpha() != 0 || background.getColorFilter() != null)) return false;
+        if (v.getForeground() != null || v.isClickable() || v.isLongClickable()
+                || v.isContextClickable() || v.isFocusable() || v.isFocused()
+                || v.getTouchDelegate() != null || v.getAnimation() != null
+                || v.getZ() != 0f || v.isHorizontalScrollBarEnabled()
+                || v.isVerticalScrollBarEnabled()) return false;
+        // Inspect without allocating listener or overlay state. Fail closed if
+        // the framework fields are not available.
+        if (VIEW_LISTENER_INFO == null || VIEW_OVERLAY == null) return false;
+        try {
+            return VIEW_LISTENER_INFO.get(v) == null && VIEW_OVERLAY.get(v) == null;
+        } catch (IllegalAccessException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static String describeFullCover(View v) {
+        Drawable bg = v.getBackground();
+        Drawable fg = v.getForeground();
+        return v.getClass().getName()
+                + " background=" + (bg == null ? "none" : bg.getClass().getName())
+                + (bg != null && bg.getClass() == android.graphics.drawable.ColorDrawable.class
+                    ? " backgroundAlpha=" + bg.getAlpha() : "")
+                + " foreground=" + (fg == null ? "none" : fg.getClass().getName())
+                + " alpha=" + v.getAlpha() + " z=" + v.getZ()
+                + " willNotDraw=" + v.willNotDraw() + " clickable=" + v.isClickable()
+                + " focusable=" + v.isFocusable()
+                + " children=" + (v instanceof ViewGroup ? ((ViewGroup) v).getChildCount() : 0);
+    }
+
     private void addHoles(View v, int depth, BoundsScratch bounds) {
         if (v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f || bounds.holeCount >= 32) return;
         if (!v.getGlobalVisibleRect(bounds.holeRect) || !Rect.intersects(bounds.holeRect, bounds.clip)) return;
-        if (v instanceof ViewGroup && v.getBackground() == null && depth < 16
+        boolean passive = isPassiveTransparentView(v);
+        if (v instanceof ViewGroup && (v.getBackground() == null || passive)
                 && ((ViewGroup) v).getChildCount() > 0) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) addHoles(g.getChildAt(i), depth + 1, bounds);
-            return;
+            if (depth < 16) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) addHoles(g.getChildAt(i), depth + 1, bounds);
+                return;
+            }
+            passive = false;
         }
+        if (passive) return;
+        int before = bounds.shapeLength;
         addShape(v, false, bounds);
+        if (bounds.shapeLength > before && bounds.fullCover == null
+                && bounds.holeRect.contains(bounds.clip)) {
+            bounds.fullCover = v;
+        }
         bounds.holeCount++;
     }
 
@@ -1649,6 +1719,7 @@ final class GesherWebViewProvider implements WebViewProvider, WebViewProvider.Vi
         final int[] shapeLocation = new int[2];
         final Rect clip = new Rect();
         final Rect holeRect = new Rect();
+        View fullCover;
         final android.graphics.Outline outline = new android.graphics.Outline();
         final Rect outlineRect = new Rect();
         final android.graphics.RectF pathBounds = new android.graphics.RectF();
