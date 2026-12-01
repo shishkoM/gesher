@@ -134,6 +134,48 @@ class Planner:
         for lib in EXT_BUNDLED:
             self.library(lib, True, 'ext')
 
+    def cloud_media_provider(self):
+        """Bundle the real AOSP cloud-provider contract, not the SDK stubs.
+
+        MediaProvider is an Android mainline boot jar. Gesher supplies its
+        own MediaStore in gesher-app.jar; bundling the whole module would
+        shadow that implementation. Select only the cloud-provider classes
+        and their Binder interfaces from the pinned MediaProvider project.
+        """
+        java_root = 'packages/providers/MediaProvider/apex/framework/java'
+        provider = f'{java_root}/android/provider'
+        required = [
+            'CloudMediaProvider.java',
+            'CloudMediaProviderContract.java',
+            'IAsyncContentProvider.aidl',
+            'ICloudMediaSurfaceController.aidl',
+            'ICloudMediaSurfaceStateChangedCallback.aidl',
+        ]
+        missing = [name for name in required
+                   if not self.tree.exists(f'{provider}/{name}')]
+        if missing:
+            raise RuntimeError('Missing pinned cloud-provider sources: '
+                               + ', '.join(missing))
+        # Private verification helpers vary with the pinned AOSP release.
+        helpers = ['CmpApiResult.java', 'CmpApiVerifier.java',
+                   'VerificationLogsHelper.java', 'Column.java',
+                   'ExportedSince.java']
+        for name in required[:2] + helpers:
+            path = f'{provider}/{name}'
+            if self.tree.exists(path):
+                self.plan.add_java(path, True)
+        # The normal framework build supplies the platform types and the
+        # MediaProvider aconfig flags. Generate the real module's Binder
+        # interfaces with the existing AIDL compiler, not empty stand-ins.
+        aidl = [f'{provider}/{name}' for name in required[2:]]
+        key = 'aidl:gesher-cloud-media-provider'
+        self.plan.task('aidl', key, True, files=aidl, flags=[])
+        includes = {java_root, 'frameworks/base/core/java',
+                    'frameworks/base/graphics/java'}
+        self.plan.aidl_includes[key].update(includes)
+        self.plan.include_dirs.update(includes)
+        self.plan.needed.update(aidl)
+
     def library(self, name, bundle=True, referrer=None):
         if self.root is None:
             self.root = name
