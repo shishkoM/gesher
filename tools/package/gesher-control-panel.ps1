@@ -2586,6 +2586,9 @@ $script:OnAppUninstall = {
     }
 }
 
+# Install right-click context actions after both existing action handlers are ready.
+. (Join-Path $here 'gesher-app-context-menu.ps1')
+
 # The proxy of every app ($pkg empty) or of one app (proxy.<package>, over every app's
 # setting); app processes started from now on use it. True when it was saved.
 function Show-ProxyDialog([string] $pkg = '', [string] $label = $pkg) {
