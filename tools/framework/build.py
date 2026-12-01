@@ -741,6 +741,7 @@ class Builder:
         planner.library(self.args.module)
         if self.args.module == 'framework-minus-apex':
             planner.ext_libraries()
+            planner.cloud_media_provider()
         plan = self.plan = planner.plan
         if self.args.checkout:
             checkout(tree, plan.needed | {
@@ -950,6 +951,25 @@ class Builder:
         if not os.path.isfile(r8):
             run(['curl', '-fsSL', '-o', r8, self.R8])
         split = os.path.join(self.out, 'split', self.args.module)
+        if self.args.module == 'framework-minus-apex':
+            # Check the runtime split, not the full javac tree (which also
+            # contains compile-only API stubs).
+            provider = os.path.join(split, 'android', 'provider')
+            required = (
+                'CloudMediaProvider', 'CloudMediaProvider$CloudMediaSurfaceController',
+                'CloudMediaProvider$CloudMediaSurfaceStateChangedCallback',
+                'CloudMediaProviderContract', 'CloudMediaProviderContract$Capabilities',
+                'CloudMediaProviderContract$Capabilities$Builder',
+                'IAsyncContentProvider$Stub', 'ICloudMediaSurfaceController$Stub',
+                'ICloudMediaSurfaceStateChangedCallback$Stub',
+            )
+            missing = [name for name in required
+                       if not os.path.isfile(os.path.join(provider, name + '.class'))]
+            if missing:
+                raise RuntimeError('Cloud media provider missing from runtime split: '
+                                   + ', '.join(missing))
+            if os.path.isfile(os.path.join(provider, 'MediaStore.class')):
+                raise RuntimeError('Cloud provider must not shadow Gesher MediaStore')
         dex = os.path.join(self.out, 'dex', self.args.module)
         shutil.rmtree(dex, ignore_errors=True)
         os.makedirs(dex)
