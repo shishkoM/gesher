@@ -15,9 +15,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,6 +69,17 @@ public final class ExternalStorageAccess {
         void write(ApkPackage pkg, Policy policy, File target) throws IOException;
     }
     private static volatile SnapshotWriter sWriter = ExternalStorageAccess::writeAtomically;
+    // Selected by authenticated system_server startup before package admission.
+    // Each protected package needs its own inheritable read-only policy directory
+    // so atomic replacement does not expose another package's metadata.
+    private static volatile boolean sProtectedPolicyDirectories;
+
+    static void configureProtectedRuntime() {
+        if (!ProtectedRuntime.enabled()) {
+            throw new SecurityException("Protected storage policy requires native protected startup");
+        }
+        sProtectedPolicyDirectories = true;
+    }
 
     private ExternalStorageAccess() { }
 
@@ -150,7 +163,8 @@ public final class ExternalStorageAccess {
     public static File policyFile(String packageName) {
         if (packageName == null || !packageName.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*")
                 || !isDataDirAvailable()) return null;
-        return new File(new File(Device.dataDir(), "system/storage-policy"), packageName);
+        File path = new File(new File(Device.dataDir(), "system/storage-policy"), packageName);
+        return sProtectedPolicyDirectories ? new File(path, "policy") : path;
     }
 
     private static boolean isDataDirAvailable() {
@@ -177,11 +191,17 @@ public final class ExternalStorageAccess {
                 if (revision != current) { revision = current; continue; }
                 if (pm.get(pkg.packageName) != pkg || pm.isRemovalPending(pkg.packageName)) return;
                 try {
-                    // Revoke native access before touching ACLs. A failed downgrade must
-                    // not leave the old permissive policy active in running processes.
-                    sWriter.write(pkg, SCOPED, file);
-                    AppSandbox.syncStorageAccess(pkg.packageName, policy);
-                    if (!policy.equals(SCOPED)) sWriter.write(pkg, policy, file);
+                    if (SystemServer.isProtectedDevice()) {
+                        // The same-user broker reads this exact immutable snapshot
+                        // for each new operation. There is no shared ACL to update.
+                        sWriter.write(pkg, policy, file);
+                    } else {
+                        // The older sandbox layout revokes native access before
+                        // updating its Windows ACLs.
+                        sWriter.write(pkg, SCOPED, file);
+                        AppSandbox.syncStorageAccess(pkg.packageName, policy);
+                        if (!policy.equals(SCOPED)) sWriter.write(pkg, policy, file);
+                    }
                     FAILURES.remove(key);
                     return;
                 } catch (IOException error) {
@@ -244,7 +264,14 @@ public final class ExternalStorageAccess {
         PUBLICATION_REVISION.incrementAndGet();
         synchronized (PUBLICATION_LOCK) {
             try {
-                Files.deleteIfExists(file.toPath());
+                Path target = file.toPath();
+                Path dir = target.getParent();
+                if (sProtectedPolicyDirectories && dir != null
+                        && Files.isRegularFile(dir, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.deleteIfExists(dir);
+                } else {
+                    Files.deleteIfExists(target);
+                }
                 AppSandbox.syncStorageAccess(packageName, null);
                 if (pm != null) FAILURES.remove(new PackageKey(pm, packageName));
             } catch (IOException e) {
@@ -257,17 +284,33 @@ public final class ExternalStorageAccess {
         String content = "v=1\n"
                 + "pkg=" + pkg.packageName + "\n"
                 + "uid=" + pkg.uid() + "\n"
+                + "installation=" + pkg.enabledStateOwner() + "\n"
                 + "declared=" + (declaresPermission(pkg) ? "1" : "0") + "\n"
                 + "mode=" + policy.mode().name() + "\n"
                 + "media_mask=" + policy.mediaMask() + "\n";
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         Path target = targetFile.toPath();
+        // Avoid creating/moving a temp file on every boot when the policy snapshot matches disk,
+        // while still ensuring AppContainer ACLs are present on the existing file.
+        if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                && Files.size(target) == bytes.length
+                && Arrays.equals(Files.readAllBytes(target), bytes)) {
+            AppSandbox.prepareStoragePolicyFile(pkg, targetFile);
+            return;
+        }
         Path dir = target.getParent();
         Path temp = null;
         try {
+            if (sProtectedPolicyDirectories && dir != null
+                    && Files.isRegularFile(dir, LinkOption.NOFOLLOW_LINKS)) {
+                // Pre-0.4.0 stored storage-policy/<pkg> as a regular file; replace it
+                // with the per-package policy directory after private-data migration.
+                Files.delete(dir);
+            }
             Files.createDirectories(dir);
             temp = Files.createTempFile(dir, targetFile.getName() + ".", ".tmp");
-            Files.writeString(temp, content, StandardCharsets.UTF_8);
-            AppSandbox.prepareStoragePolicyFile(pkg.packageName, temp.toFile());
+            Files.write(temp, bytes);
+            AppSandbox.prepareStoragePolicyFile(pkg, temp.toFile());
             try {
                 Files.move(temp, target,
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -320,7 +363,7 @@ public final class ExternalStorageAccess {
         return path;
     }
 
-    private static Path resolveRealOrAncestor(Path candidate) {
+    static Path resolveRealOrAncestor(Path candidate) {
         Path normalized = candidate.toAbsolutePath().normalize();
         if (Files.exists(normalized)) {
             try {
@@ -357,10 +400,91 @@ public final class ExternalStorageAccess {
         return false;
     }
 
+    private static final String PC_VOLUME_PREFIX = "/storage/PC-";
+
+    private static Path resolvePcStoragePath(String normalizedPath, Path dataDir) {
+        if (!normalizedPath.startsWith(PC_VOLUME_PREFIX)) {
+            return null;
+        }
+        String afterPrefix = normalizedPath.substring(PC_VOLUME_PREFIX.length());
+        int slash = afterPrefix.indexOf('/');
+        String volumeTag = slash < 0 ? afterPrefix : afterPrefix.substring(0, slash);
+        String rest = slash < 0 ? "" : afterPrefix.substring(slash + 1);
+
+        PcStorageSettings settings = PcStorageSettings.load(dataDir.toFile());
+        if (!settings.enabled()) {
+            return null;
+        }
+        File hostDir;
+        if ("USER".equals(volumeTag)) {
+            hostDir = PcStorageSettings.userProfileDir();
+        } else if (volumeTag.length() == 1) {
+            char drive = volumeTag.charAt(0);
+            if (drive < 'A' || drive > 'Z' || !settings.drives().contains(drive)) {
+                return null;
+            }
+            hostDir = PcStorageSettings.driveRoot(drive);
+        } else {
+            return null;
+        }
+        if (hostDir == null || !hostDir.isDirectory()) {
+            return null;
+        }
+
+        // Host directories are Gesher's names for Windows paths (/mnt/<drive>/..., see
+        // PcStorageSettings.gesherPath); their real paths come back in the same naming.
+        Path hostRoot = resolveRealOrAncestor(hostDir.toPath());
+        java.util.Deque<String> segments = new java.util.ArrayDeque<>();
+        for (String part : rest.split("/")) {
+            if (part.isEmpty() || ".".equals(part)) continue;
+            if ("..".equals(part)) {
+                if (!segments.isEmpty()) segments.removeLast();
+            } else {
+                segments.addLast(part);
+            }
+        }
+        Path candidate = hostRoot;
+        for (String part : segments) {
+            candidate = candidate.resolve(part);
+        }
+        Path target = resolveRealOrAncestor(candidate);
+        if (!PcStorageSettings.startsWithIgnoreCase(target, hostRoot)) {
+            return null;
+        }
+        if (PcStorageSettings.isBlockedSystemPath(target, dataDir)) {
+            return null;
+        }
+        return target;
+    }
+
+    private static boolean checkPolicyAccess(PackageManagerService pm, int uid, String callingPkg,
+            Path target, boolean write) {
+        ApkPackage pkg = resolveUidPackage(pm, uid, callingPkg);
+        if (pkg == null) return false;
+        if (publicationFailed(pm, pkg.packageName)) return false;
+        Policy policy = computePolicy(pm, pkg);
+        if (write) {
+            return policy.mode() == Mode.MANAGER || policy.mode() == Mode.LEGACY_RW;
+        }
+        if (policy.mode() == Mode.SCOPED) return false;
+        if (policy.mode() == Mode.MEDIA_RO) {
+            return isAllowedMediaRead(target, policy.mediaMask());
+        }
+        return true;
+    }
+
     public static boolean canAccessPath(PackageManagerService pm, int uid, String callingPkg,
             String path, boolean write) {
         if (UserHandle.isCore(uid)) return true;
         if (pm == null || path == null || path.isEmpty()) return false;
+
+        String normalized = path.replace('\\', '/');
+        if (normalized.startsWith(PC_VOLUME_PREFIX)) {
+            Path dataDir = resolveRealOrAncestor(Paths.get(Device.dataDir()));
+            Path pcTarget = resolvePcStoragePath(normalized, dataDir);
+            if (pcTarget == null) return false;
+            return checkPolicyAccess(pm, uid, callingPkg, pcTarget, write);
+        }
 
         Path sharedRoot = resolveRealOrAncestor(Paths.get(Device.dataDir(), "media", "0"));
         String mapped = mapGuestExternalPath(path, sharedRoot);
@@ -388,18 +512,7 @@ public final class ExternalStorageAccess {
             }
         }
 
-        ApkPackage pkg = resolveUidPackage(pm, uid, callingPkg);
-        if (pkg == null) return false;
-        if (publicationFailed(pm, pkg.packageName)) return false;
-        Policy policy = computePolicy(pm, pkg);
-        if (write) {
-            return policy.mode() == Mode.MANAGER || policy.mode() == Mode.LEGACY_RW;
-        }
-        if (policy.mode() == Mode.SCOPED) return false;
-        if (policy.mode() == Mode.MEDIA_RO) {
-            return isAllowedMediaRead(target, policy.mediaMask());
-        }
-        return true;
+        return checkPolicyAccess(pm, uid, callingPkg, target, write);
     }
 
     /**

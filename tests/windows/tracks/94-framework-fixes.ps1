@@ -310,9 +310,21 @@ Check 'services: real activity options, specific intent ordering and manifest fi
 
 # A real installed base plus two isolated feature APKs, including an inter-feature
 # dependency. Reject malformed updates before publishing or stopping the old app.
-$splitPackageOut = FixesRun ($dvmFixes + 'gesher.services.SplitPackageContractTest' +
-  (NoDrive "$Dir/split-package-fixtures.zip")) 150
+$splitPackageArguments = $dvmFixes + 'gesher.services.SplitPackageContractTest' +
+  (NoDrive "$Dir/split-package-fixtures.zip")
+$splitPackageOut = FixesRun $splitPackageArguments 150
 $splitPackageCode = $LASTEXITCODE
+if ($splitPackageCode -ne 0) {
+  # Retain the original untraced failure as the verdict. A fresh synthetic
+  # diagnostic process can reveal the swallowed I/O cause without replacing it.
+  $previousInstallTrace = $env:GESHER_TRACE_INSTALL_SESSION
+  try {
+    $env:GESHER_TRACE_INSTALL_SESSION = '1'
+    $splitPackageDiagnostic = FixesRun $splitPackageArguments 150
+    Write-Host 'Split package failure diagnostic (original untraced result retained):'
+    Write-Host $splitPackageDiagnostic
+  } finally { $env:GESHER_TRACE_INSTALL_SESSION = $previousInstallTrace }
+}
 Check 'services: installed feature manifests, isolated split DEX/resources and failed-update preservation' {
   $global:LASTEXITCODE = $splitPackageCode
   $splitPackageOut
@@ -472,7 +484,7 @@ $appOpsCode = $LASTEXITCODE
 Check 'services: AppOps defaults, authority, attributed delivery, foreground lifecycle and signed persistence' {
   $global:LASTEXITCODE = $appOpsCode
   $appOpsOut
-} @('AppOpsContractTest all passed: 494 checks; binder=true')
+} @('AppOpsContractTest all passed: 674 checks; binder=true')
 
 $specialAccessOut = FixesRun ($dvmFixes + 'gesher.services.ServiceFixtureRunner' + 'SpecialAccessTest') 90
 $specialAccessCode = $LASTEXITCODE
@@ -480,6 +492,13 @@ Check 'services: special app access switches write, persist and notify real AppO
   $global:LASTEXITCODE = $specialAccessCode
   $specialAccessOut
 } @('SpecialAccessTest all passed:')
+
+$batteryAccessOut = FixesRun ($dvmFixes + 'gesher.services.ServiceFixtureRunner' + 'BatteryOptimizationAccessTest') 90
+$batteryAccessCode = $LASTEXITCODE
+Check 'services: the battery optimization switch is what apps read, exempts exact alarms and survives restarts' {
+  $global:LASTEXITCODE = $batteryAccessCode
+  $batteryAccessOut
+} @('BatteryOptimizationAccessTest all passed:')
 $alertWindowUid = [Environment]::GetEnvironmentVariable('GESHER_UID', 'Process')
 $alertWindowBinderUid = [Environment]::GetEnvironmentVariable('GESHER_BINDER_UID', 'Process')
 try {
@@ -550,7 +569,7 @@ $intentUriGrantsCode = $LASTEXITCODE
 Check 'services: Intent URI grants, IBinder owner lifecycle and non-system ignore' {
   $global:LASTEXITCODE = $intentUriGrantsCode
   $intentUriGrantsOut
-} @('IntentUriGrantContractTest passed: 28 checks')
+} @('IntentUriGrantContractTest passed: 44 checks')
 
 # Caller identity and URI snapshots must survive actual ActivityThread delivery,
 # relaunch and results, including a PendingIntent holder cleared by its own send.
@@ -641,7 +660,7 @@ Check 'services: android.view.RenderNode and DisplayListCanvas (pre-API-29 names
 Check 'services: android.net.nsd.NsdManager (the Connectivity module''s API) on the boot class path' {
   $global:LASTEXITCODE = $fixesCode
   $fixesOut
-} @('FrameworkFixesTest: android.net.nsd.NsdManager: discovery starts, registration fails through its listener, unregistering does not throw',
+} @('FrameworkFixesTest: android.net.nsd.NsdManager: discovery starts, registration is withdrawn through its listener, unregistering does not throw',
   'FrameworkFixesTest all passed')
 Check 'services: a split APK install takes its native libraries and ABI from the ABI split (config.arm64_v8a.apk)' {
   $global:LASTEXITCODE = $fixesCode
@@ -702,6 +721,7 @@ Check 'services: HandlerThread.quit with tracing off (MessageQueue''s Perfetto c
 # its own bounded ART process, preserving its exit status as well as its marker.
 foreach ($fixture in @(
   @('DomainVerificationContractTest', 'domain verification empty records and honest mutation results'),
+  @('AppLinksContractTest', 'verified App Links resolution, user choices, signer change and uninstall revocation'),
   @('GmsSetupContractTest', 'GMS foreground idle accounting and reserved account visibility policy'),
   @('NdefDataContractTest', 'NDEF bytes, helpers, malformed input and native Parcel round trips'),
   @('PowerWakeLockCallbackTest', 'wake lock listener callbacks, real held state and token lifetime'),
@@ -885,6 +905,14 @@ Check 'services: MANAGE_EXTERNAL_STORAGE, policy persistence and StorageService.
   $global:LASTEXITCODE = $externalStorageCode
   $externalStorageOut
 } @('ExternalStorageAccessTest passed')
+
+$pcStorageOut = FixesRun ($dvmFixes + 'gesher.services.ServiceFixtureRunner' +
+  'PcStorageAccessTest') 60
+$pcStorageCode = $LASTEXITCODE
+Check 'services: PC storage settings, volumes and access policy' {
+  $global:LASTEXITCODE = $pcStorageCode
+  $pcStorageOut
+} @('PcStorageAccessTest all passed:')
 
 $storagePublicationOut = FixesRun ($dvmFixes + 'gesher.services.ServiceFixtureRunner' +
   'ExternalStoragePolicyContractTest') 90

@@ -6,12 +6,14 @@ Unknown source changes require every preflight domain through the job planner.
 from collections import Counter
 
 GROUPS = ("metadata", "native", "media", "java", "platform")
-SETUP_STEPS = {"Install media contract encoder and decoder tools"}
+# Setup steps with a run command; action steps (uses) are setup by definition.
+SETUP_STEPS = set()
 
 STEP_GROUPS = {
     'Windows test shard coverage, dependencies and failure controls': 'metadata',
     'Wi-Fi specifier native evidence checker contracts': 'metadata',
     'Strict archive adversarial controls': 'metadata',
+    'Service stub and JNI registration guards': 'metadata',
     'Compatibility inventory parser tests': 'metadata',
     'Native allocation, directory, semaphore, file-lock and socket-control contracts': 'native',
     'Native TLS, wait, DNS, clock, affinity, finalizer and media lifecycle contracts': 'native',
@@ -32,6 +34,7 @@ STEP_GROUPS = {
     'MediaPlayer PCM priming and playback lifecycle contracts': 'media',
     'JNI and mixer allocation bounds and surface image-cache lifetime': 'media',
     'Host event loop, audio state and surface geometry contracts': 'media',
+    'Surface harness lifecycle ownership and readback diagnostics': 'media',
     'Filesystem metadata and media source ownership contracts': 'media',
     'Audio JNI buffer contracts with checked JNI and UBSan': 'media',
     'MediaDataSource adapter contracts with checked JNI and UBSan': 'media',
@@ -43,6 +46,7 @@ STEP_GROUPS = {
     'WebStorage origin, owned WebView responses and running-task contracts': 'java',
     'Bluetooth cancellation, notifications and scan retention contracts': 'java',
     'Credential Manager passkey contracts (ADR 0093)': 'java',
+    'Verified App Links verifier and domain state contracts (docs/app-links.md)': 'java',
     'Text-to-speech engine contracts (docs/tts.md)': 'java',
     'Speech recognition service contracts (docs/speech-recognition.md)': 'java',
     'Biometric and device-credential auth service contracts (ADR 0091)': 'java',
@@ -52,6 +56,7 @@ STEP_GROUPS = {
     'Windows mailto/tel/sms/geo handler intent contracts (AOSP android-16 Intent and IntentFilter)': 'java',
     'Caption style contracts (AOSP android-16 Settings.Secure and CaptionStyle)': 'java',
     'CountryDetector contracts (AOSP android-16 Country, CountryDetector and ICountryDetector)': 'java',
+    'Print service Binder stub contracts (docs/print.md)': 'java',
     'Portable code relocation, shell ownership and native profile selection': 'java',
     'Java service dispatch, durable settings, APK scans and bounded launcher logs': 'java',
     "Google client-library test fixtures report Play services' absence (#335)": 'platform',
@@ -66,6 +71,7 @@ SCRIPT_GROUPS = {
     'tools/host-pthread-authority/test_minimum_supplier_entry.py': {'metadata'},
     'tools/test_aaudio_builder_contracts.py': {'native'},
     'tools/test_aaudio_lifecycle_contracts.py': {'native'},
+    'tools/test_app_links_contracts.py': {'java'},
     'tools/test_arm64_native_rollback.py': {'native'},
     'tools/test_arm64_pending_rollback.py': {'native'},
     'tools/test_art_jni_dispatch.py': {'media'},
@@ -97,7 +103,6 @@ SCRIPT_GROUPS = {
     'tools/test_camera_capture_allocations.py': {'media'},
     'tools/test_camera_capture_lifetime.py': {'java'},
     'tools/test_camera_conversion_allocations.py': {'media'},
-    'tools/test_camera_image_picker.py': {'java'},
     'tools/test_camera_selection_and_orientation.py': {'java'},
     'tools/test_captioning_contracts.py': {'java'},
     'tools/test_capture_permission_flow.py': {'java'},
@@ -130,9 +135,11 @@ SCRIPT_GROUPS = {
     'tools/test_input_surface_callbacks.py': {'native'},
     'tools/test_jni_argument_storage.py': {'media'},
     'tools/test_jni_getenv_boundary.py': {'native'},
+    'tools/test_jni_stub_retirement.py': {'native'},
     'tools/test_launcher_log_bounds.py': {'java'},
     'tools/test_launcher_tail_io.py': {'java'},
     'tools/test_legacy_camera_buffers.py': {'java'},
+    'tools/test_legacy_camera_image_picker.py': {'java'},
     'tools/test_libcore_process_logging.py': {'native'},
     'tools/test_log_redaction.py': {'java'},
     'tools/test_madvise_reference.py': {'native'},
@@ -153,7 +160,9 @@ SCRIPT_GROUPS = {
     'tools/test_mman_zeroing_mappings.py': {'native'},
     'tools/test_mmap_noreplace_contracts.py': {'native'},
     'tools/test_mouse_capture_contracts.py': {'platform'},
+    'tools/test_touchpad_pinch_contracts.py': {'platform'},
     'tools/test_msync_contracts.py': {'native'},
+    'tools/test_mincore_contracts.py': {'native'},
     'tools/test_native_library_paths.py': {'java'},
     'tools/test_native_metadata_hot_paths.py': {'native'},
     'tools/test_native_window_dispatch.py': {'media'},
@@ -164,6 +173,7 @@ SCRIPT_GROUPS = {
     'tools/test_portable_paths.py': {'java'},
     'tools/test_portable_shell.py': {'java'},
     'tools/test_preferred_languages.py': {'platform'},
+    'tools/test_print_stub_contracts.py': {'java'},
     'tools/test_pthread_attribute_contracts.py': {'native'},
     'tools/test_pthread_clock_contracts.py': {'native'},
     'tools/test_raw_syscall_contracts.py': {'native'},

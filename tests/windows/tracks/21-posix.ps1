@@ -107,12 +107,44 @@ if ($PosixGtestsOnly) { return }
   -EvidenceDirectory (Join-Path $Dir 'realtime-signals-evidence/host')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
+# Alternate signal stacks of the actual gesher_posix layer (sigaltstack,
+# SA_ONSTACK): each handler's local is on the supplied stack, through nesting,
+# siglongjmp, threads under load, and a real stack overflow raising SIGSEGV
+# (tests/exec/altstack_contract.c; the same fixture runs on Linux, exec.yml).
+foreach ($case in 'contract', 'deliver', 'nested', 'longjmp', 'autodisarm', 'load', 'overflow', 'refault') {
+  Check "altstack $($case): gesher_posix" { & "$Dir/altstack_contract_test.exe" $case }.GetNewClosure() @(
+    "altstack contract: $case", 'altstack contract: 0 failures')
+}
+
+# Windows exceptions as Linux signals with the faulting machine context
+# (roadmap #56 N19, tests/exec/fault_contract.c; the same fixture passes on
+# Linux, exec.yml): signal, si_code, si_addr, registers, trap number and
+# error code, and the handler's pc, registers, stack and MXCSR on return.
+foreach ($case in 'maperr', 'accerr', 'null', 'ill', 'fpe', 'trap', 'fpregs', 'resethand', 'longjmp', 'nodefer', 'sigmask', 'winmodule') {
+  Check "fault $($case): gesher_posix" { & "$Dir/fault_contract_test.exe" $case }.GetNewClosure() @(
+    "fault contract: $case", 'fault contract: 0 failures')
+}
+# A fault inside a handler that blocks SIGSEGV is not delivered: a native
+# Windows program then ends with the access violation (0xC0000005), the
+# status Gesher's process layer reports as killed by SIGSEGV.
+$nestedOut = & "$Dir/fault_contract_test.exe" nested 2>&1 | Out-String
+$nestedCode = $LASTEXITCODE
+if ($nestedCode -eq -1073741819 -and $nestedOut -match 'nested: in the handler' -and $nestedOut -notmatch 'FAIL') {
+  Write-Host 'PASS  fault nested: gesher_posix (a blocked fault ends the process with the access violation)'
+} else {
+  Write-Host "FAIL  fault nested: gesher_posix (exit $nestedCode): $nestedOut"
+  $failed++
+}
+
 # --- gesher-base ------------------------------------------------------------------
 # Paths (other drives, long and non-ASCII names, rename, links, fopen), /proc,
 # /etc/timezone, inotify and the process model (probes/posix/posix_probe.cc).
 # It works in a directory of its own under the current one (the workspace's
 # drive), and on TEMP's drive as /mnt/<drive> when that is another one.
 Check 'posix probe: paths, /proc, /etc/timezone, inotify, processes' { & "$Dir/posix_probe.exe" } @('inotify local-write routing: complete', 'all passed')
+Check 'fork releases private descriptor pins belonging to other threads' {
+  & "$Dir/posix_probe.exe" --fork-captures
+} @('fork descriptor captures passed')
 Check 'native dlopen paths, safe search and module references' {
   & "$Dir/dlopen_windows_test.exe" (Resolve-Path -LiteralPath (Join-Path $Dir 'dlopen-fixtures')).Path
 } @('dlopen Windows:', '0 failures')

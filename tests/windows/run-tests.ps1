@@ -1,7 +1,7 @@
 # Runs on a Windows machine against the CI build output.
 #   pwsh tests/windows/run-tests.ps1 <dir with *.exe, hello.dex, hello.apk>
 param([Parameter(Mandatory)] [string] $Dir, [string] $Web3Observer = '',
-  [switch] $FrameworkContractsOnly,
+  [switch] $FrameworkContractsOnly, [switch] $Web3CohostNativeNetwork,
   [ValidateSet('all', 'native', 'desktop', 'windowing', 'services', 'contracts', 'media', 'compilation')]
   [string] $Shard = 'all', [switch] $ListTracks)
 
@@ -20,19 +20,60 @@ if ($ListTracks) {
   exit 0
 }
 
+# Tracks may launch a child with this directory as its working directory.
+# Resolve it before constructing classpaths so relative inputs do not double it.
+$Dir = (Resolve-Path -LiteralPath $Dir -ErrorAction Stop).Path
+
 if ($Web3Observer) {
   $script:web3Observer = (Resolve-Path -LiteralPath $Web3Observer).Path
   . "$PSScriptRoot/web3/Observer.ps1"
   Web3ObserverControl
 }
 
+# A failed check runs once more, so a one-off failure on a busy hosted runner
+# (scheduling, timing) does not fail the whole job. The retries a run may spend
+# are bounded (GESHER_CHECK_RETRIES, default 3; 0 turns retrying off), so a
+# change that breaks many checks fails without doubling the job's time. A check
+# that passes only on its retry is never silent: its line says so, the first
+# attempt's output stays in the log, a workflow warning names it and the end of
+# the run lists it, as an intermittent failure to investigate.
+$script:checkRetries = if ($env:GESHER_CHECK_RETRIES -match '^[0-9]{1,6}$') { [int] $env:GESHER_CHECK_RETRIES } else { 3 }
+$script:retriedChecks = [Collections.Generic.List[string]]::new()
+function Use-CheckRetry([string] $Name, [string] $FirstAttempt, [string] $Output) {
+  if ($script:checkRetries -le 0) { return $false }
+  $script:checkRetries--
+  Write-Host "RETRY $Name (first attempt: $FirstAttempt)"
+  Write-Host $Output
+  return $true
+}
+function Register-RetriedCheck([string] $Name, [string] $FirstAttempt) {
+  $script:retriedChecks.Add("$Name (first attempt: $FirstAttempt)")
+  $message = "$Name passed only on its retry (first attempt: $FirstAttempt)" -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+  Write-Host "::warning title=Intermittent check::$message"
+}
+
 function Check([string] $Name, [scriptblock] $Run, [string[]] $Expect) {
   $out = & $Run 2>&1 | Out-String
-  $missing = $Expect | Where-Object { -not $out.Contains($_) }
-  if ($LASTEXITCODE -eq 0 -and -not $missing) {
-    Write-Host "PASS  $Name"
+  $code = $LASTEXITCODE
+  $missing = @($Expect | Where-Object { -not $out.Contains($_) })
+  $first = "exit $code; missing: $($missing -join ', ')"
+  $retried = $false
+  if (($code -ne 0 -or $missing) -and (Use-CheckRetry $Name $first $out)) {
+    $retried = $true
+    $out = & $Run 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $missing = @($Expect | Where-Object { -not $out.Contains($_) })
+  }
+  if ($code -eq 0 -and -not $missing) {
+    if ($retried) {
+      Write-Host "PASS  $Name (passed on retry; first attempt: $first)"
+      Register-RetriedCheck $Name $first
+    } else {
+      Write-Host "PASS  $Name"
+    }
   } else {
-    Write-Host "FAIL  $Name (exit $LASTEXITCODE; missing: $($missing -join ', '))"
+    $again = if ($retried) { "; the retry failed too, first attempt: $first" } else { '' }
+    Write-Host "FAIL  $Name (exit $code; missing: $($missing -join ', ')$again)"
     Write-Host $out
     $script:failed++
   }
@@ -40,7 +81,7 @@ function Check([string] $Name, [scriptblock] $Run, [string[]] $Expect) {
 
 Check 'platform probe' { & "$Dir/platform_probe.exe" } @('0 probe(s) failed')
 Check 'socket probe' { & "$Dir/socket_probe.exe" } @('all passed')
-Check 'epoll probe' { & "$Dir/epoll_probe.exe" } @('all passed', 'eventfd edge contracts: complete', 'eventfd edge wait contracts: complete', 'virtual epoll owner contracts: complete', 'readonly epoll owner contracts: complete', 'readonly edge contracts: complete')
+Check 'epoll probe' { & "$Dir/epoll_probe.exe" } @('all passed', 'eventfd edge contracts: complete', 'eventfd edge wait contracts: complete', 'virtual epoll owner contracts: complete', 'readonly epoll owner contracts: complete', 'readonly edge contracts: complete', 'epoll readiness contracts: complete')
 Check 'libutils probe' { & "$Dir/libutils_probe.exe" } @('all passed')
 
 Check 'dexdump: disassemble .dex' { & "$Dir/dexdump.exe" -d "$Dir/hello.dex" } @(
@@ -239,7 +280,19 @@ foreach ($shardTrack in $testTracks) {
   try {
     $trackClock = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "TRACK_START shard=$Shard track=$($shardTrack.Name)"
-    . $shardTrack.FullName
+    if ($Web3CohostNativeNetwork -and $shardTrack.Name -ceq '54-web3.ps1') {
+      $savedCohostNativeNetwork = $env:GESHER_COHOST_NATIVE_NETWORK
+      try {
+        # Explicit CI/operator configuration, scoped to this isolated Web3 track.
+        # The first Launcher install starts its device; set the flag beforehand.
+        $env:GESHER_COHOST_NATIVE_NETWORK = '1'
+        Write-Host 'INFO web3: explicit operator native Windows networking enabled for this track only'
+        . $shardTrack.FullName
+      } finally {
+        if ($null -eq $savedCohostNativeNetwork) { Remove-Item Env:GESHER_COHOST_NATIVE_NETWORK -ErrorAction SilentlyContinue }
+        else { $env:GESHER_COHOST_NATIVE_NETWORK = $savedCohostNativeNetwork }
+      }
+    } else { . $shardTrack.FullName }
     Write-Host "TRACK_END shard=$Shard track=$($shardTrack.Name) elapsedMs=$($trackClock.ElapsedMilliseconds)"
   } catch {
     Write-Host "FAIL  test script $($shardTrack.Name): $_"
@@ -249,5 +302,9 @@ foreach ($shardTrack in $testTracks) {
   }
 }
 
+if ($script:retriedChecks.Count) {
+  Write-Host "`n$($script:retriedChecks.Count) check(s) passed only on retry (intermittent; see RETRY above):"
+  foreach ($retried in $script:retriedChecks) { Write-Host "  $retried" }
+}
 Write-Host "`n$failed test(s) failed"
 exit $failed

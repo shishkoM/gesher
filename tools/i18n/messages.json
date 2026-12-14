@@ -8,6 +8,16 @@
     }
   },
   "messages": {
+    "portable_setup_title": {"en": "Encrypt portable data", "he": "הצפנת נתונים ניידים"},
+    "portable_unlock_title": {"en": "Unlock portable data", "he": "פתיחת הנתונים הניידים"},
+    "portable_setup_note": {"en": "Choose a password to open these apps and their data on another PC. Keep it safe: Gesher cannot recover it.", "he": "בחר סיסמה לפתיחת האפליקציות והנתונים שלהן גם במחשב אחר. שמור אותה: גשר אינו יכול לשחזר אותה."},
+    "portable_unlock_note": {"en": "Enter the password for these apps and their data. In a copied profile, grant Windows file access and isolation exceptions again.", "he": "הזן את הסיסמה לאפליקציות ולנתונים שלהן. בפרופיל מועתק יש לאשר מחדש גישה לקובצי Windows וחריגות בידוד."},
+    "portable_password": {"en": "Password", "he": "סיסמה"},
+    "portable_confirm_password": {"en": "Confirm password", "he": "אימות הסיסמה"},
+    "portable_password_mismatch": {"en": "The passwords do not match.", "he": "הסיסמאות אינן זהות."},
+    "portable_password_empty": {"en": "Enter a password.", "he": "יש להזין סיסמה."},
+    "portable_password_invalid": {"en": "The password is too long or contains invalid text.", "he": "הסיסמה ארוכה מדי או מכילה טקסט לא תקין."},
+    "portable_unlock_failed": {"en": "The data could not be authenticated. Check the password and the portable data file.", "he": "לא ניתן לאמת את הנתונים. בדוק את הסיסמה ואת קובץ הנתונים הניידים."},
     "device_admin_app_explanation": {"en": "Information supplied by the app:", "he": "מידע שנמסר על ידי האפליקציה:"},
     "device_admin_title": {"en": "Device administration", "he": "ניהול מכשיר"},
     "cp_admin_revoke": {"en": "Revoke device administrator access", "he": "ביטול הרשאת מנהל מכשיר"},
@@ -58,7 +68,24 @@
     "permission_app": {"en": "Android application", "he": "יישום Android"},
     "permission_requested": {"en": "This app is requesting the following permissions:", "he": "היישום מבקש את ההרשאות הבאות:"},
     "permission_allow": {"en": "Allow", "he": "לאפשר"},
+    "sandbox_override_title": {"en": "Disable isolation for this app?", "he": "לבטל את הבידוד עבור היישום?"},
+    "sandbox_override_warning": {
+      "en": "The next time you open this app, it and its child processes will have the full access of your Windows account. They can read or change your files and use credentials, devices, and other apps that you can access. Android permissions will not restrict this Windows access. Only continue if you trust this app. Any running instances will close.",
+      "he": "בפתיחה הבאה, ליישום ולתהליכי הבת שלו תהיה גישה מלאה כמו לחשבון Windows שלך. הם יוכלו לקרוא או לשנות את הקבצים שלך ולהשתמש בפרטי גישה, בהתקנים וביישומים אחרים הנגישים לך. הרשאות Android לא יגבילו את הגישה הזאת ב־Windows. יש להמשיך רק אם היישום מהימן. אם היישום פתוח, הוא ייסגר."
+    },
+    "sandbox_override_accept": {"en": "Disable isolation", "he": "לבטל את הבידוד"},
+    "cp_btn_app_isolation": {"en": "Isolation", "he": "בידוד"},
+    "cp_app_isolation_restore": {"en": "Restore isolation and close app", "he": "להחזיר את הבידוד ולסגור את היישום"},
+    "cp_app_isolation_unisolated": {"en": "Disable isolation…", "he": "לבטל את הבידוד…"},
     "permission_deny": {"en": "Don't allow", "he": "לא לאפשר"},
+    "review_permission_title": {"en": "Gesher permission review", "he": "גשר — סקירת הרשאות"},
+    "review_permission_heading": {"en": "Review app permissions", "he": "סקירת הרשאות היישום"},
+    "review_permission_requested": {"en": "This app was built for an older version of Android. Choose which permissions it may use:", "he": "יישום זה נבנה עבור גרסה ישנה יותר של Android. בחר באילו הרשאות הוא יוכל להשתמש:"},
+    "review_permission_adjustable": {"en": "{0} (adjustable permissions)", "he": "{0} (הרשאות הניתנות לשינוי)"},
+    "review_permission_managed_allowed": {"en": "Allowed by system policy", "he": "מאושר לפי מדיניות המערכת"},
+    "review_permission_managed_denied": {"en": "Blocked by system policy", "he": "חסום לפי מדיניות המערכת"},
+    "review_permission_confirm": {"en": "Continue", "he": "המשך"},
+    "review_permission_cancel": {"en": "Cancel", "he": "ביטול"},
     "background_permission_title": {"en": "Gesher background permission request", "he": "גשר — בקשת הרשאה ברקע"},
     "background_permission_heading": {"en": "Allow access all the time?", "he": "לאפשר גישה כל הזמן?"},
     "background_permission_requested": {"en": "This app is also asking to use this permission in the background, when you are not using it:", "he": "היישום מבקש להשתמש בהרשאה זו גם ברקע, כשאינך משתמש בו:"},
@@ -655,6 +682,14 @@
       "en": "{0}: one window for the app, from its next start",
       "he": "{0}: חלון אחד לאפליקציה, מההפעלה הבאה שלה"
     },
+    "keys_touch_saved": {
+      "en": "{0}: arrow keys as a touch joystick (anchor {1}%, {2}%, radius {3}%), from the app's next start",
+      "he": "{0}: החיצים כג'ויסטיק מגע (עוגן {1}%, {2}%, טווח {3}%), מההפעלה הבאה של האפליקציה"
+    },
+    "keys_dpad_saved": {
+      "en": "{0}: arrow keys as DPAD keys, from the app's next start",
+      "he": "{0}: החיצים כמקשי כיוון, מההפעלה הבאה של האפליקציה"
+    },
     "window_close_task": {
       "en": "Close this task",
       "he": "סגירת המשימה הזו"
@@ -731,6 +766,10 @@
       "en": "Usage access",
       "he": "גישה לנתוני שימוש"
     },
+    "cp_access_battery": {
+      "en": "Unrestricted background use (no battery optimization)",
+      "he": "פעולה ברקע ללא הגבלה (ללא אופטימיזציה של הסוללה)"
+    },
     "cp_access_media": {
       "en": "Media management",
       "he": "ניהול מדיה"
@@ -771,6 +810,10 @@
       "en": "Say thanks & support",
       "he": "אומרים תודה ותומכים"
     },
+    "cp_btn_sponsor_header": {
+      "en": "Support Gesher",
+      "he": "תמכו בגשר"
+    },
     "cp_sponsor_title": {
       "en": "Enjoying Gesher?",
       "he": "נהנים מגשר?"
@@ -783,6 +826,10 @@
       "en": "Could not open the sponsorship page: ⁨{0}⁩",
       "he": "לא ניתן לפתוח את עמוד התמיכה: ⁨{0}⁩"
     },
+    "cp_btn_export_logs": {"en": "Export full diagnostics", "he": "ייצא לוגים לאבחון מלא"},
+    "cp_logs_current": {"en": "Open the current runtime logs location", "he": "פתח את מיקום הלוגים של המערכת הנוכחית"},
+    "cp_logs_export_offer": {"en": "Current logs location:\n{0}\n\nThis folder is unavailable or protected. Export full diagnostics to a ZIP file? Windows may request administrator approval.", "he": "מיקום הלוגים הנוכחי:\n{0}\n\nהתיקייה אינה זמינה או מוגנת. לייצא אבחון מלא לקובץ ZIP? ייתכן ש־Windows יבקש אישור מנהל."},
+    "cp_logs_partial": {"en": "The archive was saved, but some logs could not be collected. See collection.txt and protected/collection.tsv inside the ZIP for details.", "he": "הארכיון נשמר, אך לא ניתן היה לאסוף חלק מהלוגים. הפרטים נמצאים בקבצים collection.txt ו־protected/collection.tsv בתוך ה־ZIP."},
     "cp_btn_open_logs": {
       "en": "Open logs location",
       "he": "פתח את מיקום הלוגים"
@@ -1015,6 +1062,26 @@
       "en": "The update could not be downloaded or verified. Please try again.",
       "he": "לא ניתן להוריד או לאמת את העדכון. נסה שוב."
     },
+    "cp_update_rejected_digest": {
+      "en": "The downloaded update does not match the checksums, size or version published with the release, so it was not installed. Your installed version is unchanged.",
+      "he": "העדכון שהורד אינו תואם לסכומי הביקורת, לגודל או לגרסה שפורסמו עם הגרסה, ולכן לא הותקן. הגרסה המותקנת לא שונתה."
+    },
+    "cp_update_rejected_signature": {
+      "en": "Windows does not trust the downloaded update's digital signature (it may be damaged, revoked, expired or without a valid timestamp), so the update was not installed. Your installed version is unchanged.",
+      "he": "Windows אינו סומך על החתימה הדיגיטלית של העדכון שהורד (ייתכן שהיא פגומה, מבוטלת, שפג תוקפה או שאין לה חותמת זמן תקפה), ולכן העדכון לא הותקן. הגרסה המותקנת לא שונתה."
+    },
+    "cp_update_rejected_revocation": {
+      "en": "The update was not installed because Windows could not check whether its signing certificate has been revoked. Check the network connection or content filter, then try again. Your installed version is unchanged.",
+      "he": "העדכון לא הותקן כי Windows לא הצליח לבדוק אם תעודת החתימה שלו בוטלה. בדוק את החיבור לרשת או את מסנן התוכן ונסה שוב. הגרסה המותקנת לא שונתה."
+    },
+    "cp_update_rejected_publisher": {
+      "en": "The downloaded update is not signed by Gesher's publisher, so it was not installed. Your installed version is unchanged.",
+      "he": "העדכון שהורד אינו חתום בידי המפרסם של גשר, ולכן לא הותקן. הגרסה המותקנת לא שונתה."
+    },
+    "cp_update_rejected_unsigned": {
+      "en": "The downloaded update is not digitally signed, and this version of Gesher accepts only signed updates, so it was not installed. Your installed version is unchanged.",
+      "he": "העדכון שהורד אינו חתום דיגיטלית, וגרסה זו של גשר מקבלת רק עדכונים חתומים, ולכן הוא לא הותקן. הגרסה המותקנת לא שונתה."
+    },
     "cp_update_download_ready": {
       "en": "Version \u2068{0}\u2069 is ready to install.",
       "he": "גרסה \u2068{0}\u2069 מוכנה להתקנה."
@@ -1090,6 +1157,38 @@
     "cp_camera_image_picker_failed": {
       "en": "Could not save the camera setting: {0}",
       "he": "שמירת הגדרת המצלמה נכשלה: {0}"
+    },
+    "cp_pc_storage_title": {
+      "en": "PC Storage",
+      "he": "אחסון במחשב"
+    },
+    "cp_pc_storage_desc": {
+      "en": "Expose non-system Windows folders and selected drives to Android apps that have storage permission.",
+      "he": "חשיפת תיקיות Windows שאינן תיקיות מערכת וכוננים נבחרים ליישומי Android בעלי הרשאת אחסון."
+    },
+    "cp_pc_storage_enable": {
+      "en": "Allow Android apps to access PC non-system storage (/storage/PC-USER)",
+      "he": "אפשר ליישומי Android לגשת לאחסון שאינו מערכת במחשב (/storage/PC-USER)"
+    },
+    "cp_pc_storage_enable_hint": {
+      "en": "Off by default. When on, Android apps with storage access can use your Windows user folder (such as Documents, Pictures, Music, and Downloads) and the drives selected below. Apps with access to all files can also change files there that Windows programs run or trust, such as scripts, shortcuts and downloaded programs. Turn this on only if you trust those apps with your Windows files.",
+      "he": "כבוי כברירת מחדל. כשהאפשרות פועלת, יישומי Android בעלי הרשאת אחסון יכולים להשתמש בתיקיית המשתמש שלך ב-Windows (כגון מסמכים, תמונות, מוזיקה והורדות) ובכוננים המסומנים להלן. יישומים בעלי גישה לכל הקבצים יכולים גם לשנות שם קבצים ש-Windows ותוכנות מריצות או סומכות עליהם, כגון סקריפטים, קיצורי דרך ותוכנות שהורדו. הפעל זאת רק אם אתה סומך על יישומים אלה עם הקבצים שלך ב-Windows."
+    },
+    "cp_pc_storage_drives": {
+      "en": "Pre-selected drives (/storage/PC-<DRIVE>)",
+      "he": "כוננים שנבחרו מראש (/storage/PC-<DRIVE>)"
+    },
+    "cp_pc_storage_blocked_note": {
+      "en": "Note: Windows system and sensitive paths (Windows, Program Files, AppData, etc.) are always blocked.",
+      "he": "הערה: נתיבי מערכת ונתיבים רגישים ב-Windows‏ (Windows, Program Files, AppData וכו') חסומים תמיד."
+    },
+    "cp_pc_storage_saved": {
+      "en": "PC storage settings saved.",
+      "he": "הגדרות האחסון במחשב נשמרו."
+    },
+    "cp_pc_storage_failed": {
+      "en": "Could not save PC storage settings: {0}",
+      "he": "שמירת הגדרות האחסון במחשב נכשלה: {0}"
     },
     "install_confirm_title": {
       "en": "Install Android app",

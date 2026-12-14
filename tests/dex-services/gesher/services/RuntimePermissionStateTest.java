@@ -3,20 +3,27 @@ package gesher.services;
 
 import android.Manifest;
 import android.app.AppOpsManager;
+import android.app.IActivityManager;
 import android.app.IApplicationThread;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.ParceledListSlice;
+import android.content.pm.PermissionGroupInfo;
 import android.content.pm.PermissionInfo;
+import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
 import android.os.Binder;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.IInterface;
 import android.os.Parcel;
 import android.os.RemoteException;
 import android.permission.IPermissionManager;
 import com.android.internal.pm.parsing.pkg.PackageImpl;
+import com.android.internal.pm.pkg.component.ParsedActivityImpl;
+import com.android.internal.pm.pkg.component.ParsedIntentInfoImpl;
 import com.android.internal.pm.pkg.component.ParsedPermissionGroupImpl;
 import com.android.internal.pm.pkg.component.ParsedPermissionImpl;
 import com.android.internal.pm.pkg.component.ParsedUsesPermissionImpl;
@@ -30,6 +37,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -135,14 +143,15 @@ public final class RuntimePermissionStateTest {
     }
     private static IPermissionManager api(PermissionPolicy policy) {
         if (!binder) return policy;
-        IBinder target = StandIn.of(IPermissionManager.class, policy).asBinder();
-        IBinder transport = new Binder() {
+        return IPermissionManager.Stub.asInterface(remote(StandIn.of(IPermissionManager.class, policy).asBinder()));
+    }
+    private static IBinder remote(IBinder target) {
+        return new Binder() {
             @Override public IInterface queryLocalInterface(String name) { return null; }
             @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
                 return target.transact(code, data, reply, flags);
             }
         };
-        return IPermissionManager.Stub.asInterface(transport);
     }
     private static final class Harness {
         ApkPackage owner = pkg(NAME, UID, 36, (byte)7);
@@ -1015,6 +1024,13 @@ public final class RuntimePermissionStateTest {
                 && h.pm.appOps().checkOperationRaw(AppOpsManager.OP_FINE_LOCATION, old.uid(), old.packageName, null)
                         == AppOpsManager.MODE_FOREGROUND,
                 "a restricted legacy permission without an exemption lost its grant or supplied its AppOp");
+        for (String restricted : List.of(BACKGROUND, STORAGE)) {
+            Object row = reviewRow(h.policy, old, restricted);
+            check(!(Boolean)call(row, "changeable", new Class<?>[0])
+                    && !(Boolean)call(row, "enabled", new Class<?>[0])
+                    && List.of(restricted).equals(call(row, "permissions", new Class<?>[0])),
+                    "Unexempt legacy restriction appeared enabled or adjustable in permission review: " + restricted);
+        }
         // Even a review made while the restriction applied does not survive dropping it: AOSP
         // restorePermissionState requires a new review for a legacy app's exempted permission.
         h.policy.updatePermissionFlags(old.packageName, BACKGROUND, review, 0, true, "default:0", 0);
@@ -1060,6 +1076,329 @@ public final class RuntimePermissionStateTest {
         retire(h, old);
         retire(h, modern);
         h.flush();
+    }
+
+    /** Legacy pre-launch review: logical group listing, confirm/toggle-off transitions, and AppOps. */
+    private static void legacyReview(Harness h) throws Exception {
+        final int review = PackageManager.FLAG_PERMISSION_REVIEW_REQUIRED;
+        final int revokedCompat = PackageManager.FLAG_PERMISSION_REVOKED_COMPAT;
+        ApkPackage modern = admit(h, "fixture.permission.modern.noreview", UID + 21, List.of(), true, false);
+        check(!(Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, modern)
+                && ((List<?>)call(h.policy, "pendingReviewGroups", new Class<?>[]{ApkPackage.class}, modern)).isEmpty(),
+                "modern targetSdk >= 23 package required legacy permission review");
+        retire(h, modern);
+
+        ApkPackage legacy = pkg("fixture.permission.legacy.review", UID + 22, 22, (byte)9);
+        call(legacy, "setRestrictedPermissionAllowlist", new Class<?>[]{Collection.class}, (Object)null);
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, legacy);
+        check((Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, legacy),
+                "newly admitted legacy package did not require permission review");
+        List<?> groups = (List<?>)call(h.policy, "pendingReviewGroups", new Class<?>[]{ApkPackage.class}, legacy);
+        List<String> groupNames = new ArrayList<>();
+        for (Object group : groups) {
+            groupNames.add((String)call(group, "groupName", new Class<?>[]{}));
+        }
+        check(groupNames.contains(Manifest.permission_group.LOCATION)
+                && groupNames.contains(Manifest.permission_group.CAMERA)
+                && groupNames.contains(Manifest.permission_group.STORAGE)
+                && groupNames.size() < RUNTIME.size(),
+                "legacy review groups were not collapsed into logical RuntimePermissionGroups");
+
+        // Keep LOCATION and STORAGE enabled; turn CAMERA off.
+        Set<String> enabled = new HashSet<>(groupNames);
+        enabled.remove(Manifest.permission_group.CAMERA);
+        call(h.policy, "recordPermissionReview", new Class<?>[]{ApkPackage.class, List.class, Set.class},
+                legacy, groups, enabled);
+
+        check(!(Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, legacy)
+                && ((List<?>)call(h.policy, "pendingReviewGroups", new Class<?>[]{ApkPackage.class}, legacy)).isEmpty(),
+                "confirmed legacy review left REVIEW_REQUIRED pending");
+        int camFlags = flagsOf(h.policy, legacy.packageName, CAMERA);
+        check((camFlags & review) == 0 && (camFlags & (revokedCompat | USER_SET)) == (revokedCompat | USER_SET)
+                && h.policy.checkPermission(legacy.packageName, CAMERA) == GRANTED
+                && h.pm.appOps().checkOperationRaw(AppOpsManager.OP_CAMERA, legacy.uid(), legacy.packageName, null)
+                        == AppOpsManager.MODE_IGNORED,
+                "turned-off review group did not set REVOKED_COMPAT | USER_SET or deny its AppOp");
+        int bgFlags = flagsOf(h.policy, legacy.packageName, BACKGROUND);
+        int storageFlags = flagsOf(h.policy, legacy.packageName, STORAGE);
+        check((bgFlags & (review | revokedCompat)) == 0 && (storageFlags & (review | revokedCompat)) == 0
+                && h.pm.appOps().checkOperationRaw(AppOpsManager.OP_FINE_LOCATION, legacy.uid(), legacy.packageName, null)
+                        == AppOpsManager.MODE_ALLOWED
+                && h.pm.appOps().checkOperationRaw(AppOpsManager.OP_READ_EXTERNAL_STORAGE, legacy.uid(),
+                        legacy.packageName, null) == AppOpsManager.MODE_ALLOWED,
+                "enabled legacy review groups did not clear REVIEW_REQUIRED or publish AppOps");
+        h.flush();
+        PermissionPolicy restored = h.reopen();
+        call(restored, "initializePackages", new Class<?>[0]);
+        check(!(Boolean)call(restored, "isReviewRequired", new Class<?>[]{ApkPackage.class}, legacy)
+                && flagsOf(restored, legacy.packageName, CAMERA) == camFlags
+                && flagsOf(restored, legacy.packageName, BACKGROUND) == bgFlags
+                && flagsOf(restored, legacy.packageName, STORAGE) == storageFlags
+                && appOp(restored, AppOpsManager.OP_CAMERA, legacy.uid()) == AppOpsManager.MODE_IGNORED,
+                "Permission review decisions did not survive ledger reload and package initialization");
+        check((Boolean)call(get(restored, "mWriter"), "flush", new Class<?>[0]),
+                "Reloaded permission review ledger did not flush");
+        retire(h, legacy);
+    }
+
+    private interface ReviewChoice {
+        int decide(String owner, String[] groups, boolean[] enabled, boolean[] changeable);
+    }
+
+    private static Object reviewRow(PermissionPolicy policy, ApkPackage owner, String permission) throws Exception {
+        for (Object row : (List<?>)call(policy, "pendingReviewGroups", new Class<?>[]{ApkPackage.class}, owner)) {
+            if (((List<?>)call(row, "permissions", new Class<?>[0])).contains(permission)) return row;
+        }
+        throw new AssertionError("Permission review omitted " + permission);
+    }
+
+    private static Object reviewController(Harness h, Executor ordinary, Executor review,
+            ReviewChoice choice) throws Exception {
+        Class<?> decisions = type("PermissionRequests$Decision");
+        Object decision = Proxy.newProxyInstance(decisions.getClassLoader(), new Class<?>[]{decisions},
+                (proxy, method, args) -> method.getName().equals("decideReview")
+                        ? choice.decide((String)args[0], (String[])args[1], (boolean[])args[2], (boolean[])args[3]) : DENIED);
+        return make(type("PermissionRequests"),
+                new Class<?>[]{PackageManagerService.class, Executor.class, Executor.class, decisions},
+                h.pm, ordinary, review, decision);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.concurrent.CompletableFuture<Boolean> review(Object controller,
+            ApkPackage target) throws Exception {
+        return (java.util.concurrent.CompletableFuture<Boolean>)call(controller, "reviewPermissions",
+                new Class<?>[]{ApkPackage.class}, target);
+    }
+
+    /** The actual controller's queue and package-generation boundaries, without host dialogs. */
+    private static void legacyReviewCoordinator(Harness h) throws Exception {
+        h.reset();
+        String name = "fixture.permission.legacy.coordinator";
+        ApkPackage old = pkg(name, UID + 23, 22, (byte)11);
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, old);
+        List<Runnable> ordinary = new ArrayList<>(), reviews = new ArrayList<>();
+        AtomicInteger prompts = new AtomicInteger();
+        Object requests = reviewController(h, ordinary::add, reviews::add, (owner, groups, enabled, changeable) -> {
+            check(name.equals(owner) && groups.length > 0, "review lost its captured package");
+            prompts.incrementAndGet(); return ALLOWED;
+        });
+        var oldFuture = review(requests, old);
+        check(oldFuture == review(requests, old) && reviews.size() == 1,
+                "same-generation launches did not share the pending review");
+        // Ordinary permission work must retain its existing serialized consent queue.
+        Reply ordinaryReply = h.request(requests, CAMERA);
+        check(ordinary.size() == 1 && reviews.size() == 1 && ordinaryReply.count == 0,
+                "runtime consent was moved onto the legacy review executor");
+        ordinary.remove(0).run();
+        check(ordinaryReply.count == 1 && ordinaryReply.grant(0) == DENY,
+                "ordinary permission consent did not finish independently of pending legacy review");
+
+        ApkPackage replacement = pkg(name, old.uid(), 22, (byte)11);
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, replacement);
+        var newFuture = review(requests, replacement);
+        check(newFuture != oldFuture && reviews.size() == 2,
+                "replacement joined a review belonging to retired package code");
+        reviews.remove(0).run();
+        check(!oldFuture.get() && !newFuture.isDone() && prompts.get() == 0,
+                "retired review was presented or completed the replacement's launch");
+        reviews.remove(0).run();
+        check(newFuture.get() && prompts.get() == 1
+                && !(Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, replacement),
+                "replacement did not receive and commit its own review");
+        retire(h, replacement);
+        h.reset();
+    }
+
+    /** Managed grants/denials must be visible and immutable, including within a mixed group. */
+    private static void legacyReviewManaged(Harness h) throws Exception {
+        int reviewFlag = PackageManager.FLAG_PERMISSION_REVIEW_REQUIRED;
+        int revoked = PackageManager.FLAG_PERMISSION_REVOKED_COMPAT;
+        int systemFixed = PackageManager.FLAG_PERMISSION_SYSTEM_FIXED;
+        int policyFixed = PackageManager.FLAG_PERMISSION_POLICY_FIXED;
+        ApkPackage legacy = pkg("fixture.permission.legacy.managed", UID + 24, 22, (byte)12);
+        call(legacy, "setRestrictedPermissionAllowlist", new Class<?>[]{Collection.class}, (Object)null);
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, legacy);
+        h.policy.updatePermissionFlags(legacy.packageName, CAMERA, systemFixed, systemFixed, true, "default:0", 0);
+        h.policy.updatePermissionFlags(legacy.packageName, AUDIO, policyFixed | revoked,
+                policyFixed | revoked, true, "default:0", 0);
+        // Fine location was already reviewed; new adjustable siblings must not
+        // make this existing fixed grant disappear from the group's explanation.
+        h.policy.updatePermissionFlags(legacy.packageName, FINE, policyFixed | reviewFlag,
+                policyFixed, true, "default:0", 0);
+        List<?> rows = (List<?>)call(h.policy, "pendingReviewGroups", new Class<?>[]{ApkPackage.class}, legacy);
+        int fixedRows = 0, mixedRows = 0;
+        for (Object row : rows) {
+            List<?> permissions = (List<?>)call(row, "permissions", new Class<?>[0]);
+            boolean changeable = (Boolean)call(row, "changeable", new Class<?>[0]);
+            if (!changeable) {
+                fixedRows++;
+                check(permissions.size() == 1 && List.of(CAMERA, AUDIO, FINE).contains(permissions.get(0)),
+                        "Managed permission was merged into an editable group");
+                check((Boolean)call(row, "enabled", new Class<?>[0]) == !permissions.contains(AUDIO),
+                        "Managed review row hid its enforced on/off state");
+            } else if (Manifest.permission_group.LOCATION.equals(call(row, "groupName", new Class<?>[0]))) {
+                mixedRows++;
+                check(!permissions.contains(FINE) && permissions.contains(COARSE)
+                        && (Boolean)call(row, "mixed", new Class<?>[0]),
+                        "Mixed review group did not identify only its adjustable members");
+            }
+        }
+        check(fixedRows == 3 && mixedRows == 1, "Review omitted managed or mixed-group rows");
+        List<Runnable> queue = new ArrayList<>();
+        Object requests = reviewController(h, queue::add, queue::add, (owner, labels, enabled, changeable) -> {
+            int immutable = 0, mixed = 0;
+            for (int i = 0; i < labels.length; i++) {
+                if (!changeable[i]) {
+                    immutable++;
+                    check(enabled[i] == !labels[i].contains(AUDIO),
+                            "Controller did not pass the immutable permission's current state");
+                } else if (labels[i].contains(Manifest.permission_group.LOCATION)) {
+                    mixed++;
+                    check(labels[i].contains("adjustable permissions")
+                            || labels[i].contains("הרשאות הניתנות לשינוי"),
+                            "Mixed review group was presented as controlling its fixed members");
+                }
+            }
+            check(immutable == 3 && mixed == 1, "Controller made managed rows editable or omitted mixed explanation");
+            java.util.Arrays.fill(enabled, false);
+            java.util.Arrays.fill(changeable, true); // A backend cannot override captured policy authority.
+            return ALLOWED;
+        });
+        var future = review(requests, legacy); queue.remove(0).run();
+        check(future.get() && !(Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, legacy),
+                "Confirmed managed review did not complete its reviewed state");
+        check((flagsOf(h.policy, legacy.packageName, CAMERA) & (reviewFlag | revoked | systemFixed)) == systemFixed
+                && (flagsOf(h.policy, legacy.packageName, AUDIO) & (reviewFlag | revoked | policyFixed))
+                        == (revoked | policyFixed)
+                && (flagsOf(h.policy, legacy.packageName, FINE) & (reviewFlag | revoked | policyFixed)) == policyFixed
+                && (flagsOf(h.policy, legacy.packageName, COARSE) & (reviewFlag | revoked)) == revoked,
+                "Managed choices changed fixed grants/denials or retained an unchecked adjustable sibling");
+        check(appOp(h.policy, AppOpsManager.OP_CAMERA, legacy.uid()) != AppOpsManager.MODE_IGNORED
+                && appOp(h.policy, AppOpsManager.OP_RECORD_AUDIO, legacy.uid()) == AppOpsManager.MODE_IGNORED,
+                "Managed row states differed from enforced camera/microphone AppOps");
+        retire(h, legacy);
+
+        ApkPackage racing = pkg("fixture.permission.legacy.managedrace", UID + 25, 22, (byte)13);
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, racing);
+        AtomicInteger attempts = new AtomicInteger();
+        Object concurrent = reviewController(h, queue::add, queue::add, (owner, labels, enabled, changeable) -> {
+            java.util.Arrays.fill(enabled, false);
+            if (attempts.getAndIncrement() == 0) {
+                // An administrator changes policy after this dialog's snapshot.
+                h.policy.updatePermissionFlags(racing.packageName, CAMERA, policyFixed, policyFixed,
+                        true, "default:0", 0);
+            } else {
+                boolean found = false;
+                for (int i = 0; i < labels.length; i++) if (labels[i].contains(CAMERA)) {
+                    found = true; check(!changeable[i], "Retried review did not expose the new managed permission");
+                }
+                check(found, "Retried managed review lost the camera permission");
+            }
+            return ALLOWED;
+        });
+        var obsolete = review(concurrent, racing); queue.remove(0).run();
+        check(!obsolete.get() && (Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, racing)
+                && (flagsOf(h.policy, racing.packageName, CAMERA) & (reviewFlag | policyFixed | revoked))
+                        == (reviewFlag | policyFixed),
+                "Changed administrative policy silently committed a stale editable consent screen");
+        var updated = review(concurrent, racing); queue.remove(0).run();
+        check(updated.get() && attempts.get() == 2, "Fresh managed-state review could not complete after retry");
+        retire(h, racing);
+    }
+
+    /** Restrictions are enforced states, not editable grants or fabricated user denials. */
+    private static void legacyReviewRestricted(Harness h) throws Exception {
+        int reviewFlag = PackageManager.FLAG_PERMISSION_REVIEW_REQUIRED;
+        int revoked = PackageManager.FLAG_PERMISSION_REVOKED_COMPAT;
+        List<String> restricted = List.of(BACKGROUND, STORAGE, READ_LOG, WRITE_LOG, OUTGOING);
+        ApkPackage legacy = pkg("fixture.permission.legacy.reviewrestricted", UID + 26, 22, (byte)14);
+        call(legacy, "setRestrictedPermissionAllowlist", new Class<?>[]{Collection.class}, List.of());
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, legacy);
+        // Preserve an existing explicit denial on one restricted permission, and
+        // the absence of any user decision on all the others.
+        h.policy.updatePermissionFlags(legacy.packageName, STORAGE, revoked | USER_SET,
+                revoked | USER_SET, true, "default:0", 0);
+        h.policy.updatePermissionFlags(legacy.packageName, BACKGROUND, reviewFlag, 0, true, "default:0", 0);
+        Object blockedSibling = reviewRow(h.policy, legacy, BACKGROUND);
+        Object location = reviewRow(h.policy, legacy, FINE);
+        check(!(Boolean)call(blockedSibling, "changeable", new Class<?>[0])
+                && !(Boolean)call(blockedSibling, "enabled", new Class<?>[0])
+                && (Boolean)call(location, "changeable", new Class<?>[0])
+                && (Boolean)call(location, "mixed", new Class<?>[0])
+                && !((List<?>)call(location, "permissions", new Class<?>[0])).contains(BACKGROUND),
+                "Mixed review concealed a previously reviewed restriction or included it in the adjustable group");
+        h.policy.updatePermissionFlags(legacy.packageName, BACKGROUND, reviewFlag, reviewFlag, true, "default:0", 0);
+        Map<String, Integer> before = new java.util.LinkedHashMap<>();
+        for (String permission : restricted) before.put(permission, flagsOf(h.policy, legacy.packageName, permission));
+        List<Runnable> queue = new ArrayList<>();
+        Object requests = reviewController(h, queue::add, queue::add, (owner, labels, enabled, changeable) -> {
+            int enforced = 0;
+            for (int i = 0; i < labels.length; i++) {
+                if (!changeable[i]) {
+                    enforced++;
+                    check(!enabled[i] && restricted.stream().anyMatch(labels[i]::contains),
+                            "Restricted review row was not visibly disabled with its own permission label");
+                    enabled[i] = true; // Even an inconsistent backend cannot grant this row.
+                } else {
+                    enabled[i] = false;
+                }
+            }
+            check(enforced == restricted.size(), "Review did not disclose each enforced restriction");
+            return ALLOWED;
+        });
+        var accepted = review(requests, legacy); queue.remove(0).run();
+        check(accepted.get() && !(Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, legacy),
+                "Acknowledging enforced restrictions did not complete review");
+        for (String permission : restricted) {
+            check(flagsOf(h.policy, legacy.packageName, permission) == (before.get(permission) & ~reviewFlag),
+                    "Acknowledging an enforced restriction fabricated or erased a user choice: " + permission);
+        }
+        check(appOp(h.policy, AppOpsManager.OP_READ_EXTERNAL_STORAGE, legacy.uid()) == AppOpsManager.MODE_IGNORED
+                && appOp(h.policy, AppOpsManager.OP_READ_CALL_LOG, legacy.uid()) == AppOpsManager.MODE_IGNORED,
+                "Acknowledging restricted review enabled a withheld storage or call-log AppOp");
+        retire(h, legacy);
+
+        for (boolean exemptAfterPrompt : List.of(true, false)) {
+            ApkPackage racing = pkg("fixture.permission.legacy.reviewexemption" + exemptAfterPrompt,
+                    UID + (exemptAfterPrompt ? 27 : 28), 22, (byte)15);
+            call(racing, "setRestrictedPermissionAllowlist", new Class<?>[]{Collection.class},
+                    exemptAfterPrompt ? List.of() : List.of(BACKGROUND, STORAGE));
+            call(h.pm, "add", new Class<?>[]{ApkPackage.class}, racing);
+            AtomicInteger attempts = new AtomicInteger();
+            Object concurrent = reviewController(h, queue::add, queue::add, (owner, labels, enabled, changeable) -> {
+                if (attempts.getAndIncrement() == 0) {
+                    for (String permission : List.of(BACKGROUND, STORAGE)) {
+                        boolean changed = exemptAfterPrompt
+                                ? h.policy.addAllowlistedRestrictedPermission(racing.packageName, permission,
+                                        PackageManager.FLAG_PERMISSION_WHITELIST_INSTALLER, 0)
+                                : h.policy.removeAllowlistedRestrictedPermission(racing.packageName, permission,
+                                        PackageManager.FLAG_PERMISSION_WHITELIST_INSTALLER, 0);
+                        check(changed, "Exemption race did not change the actual installer allowlist");
+                    }
+                }
+                return ALLOWED;
+            });
+            int cameraBefore = flagsOf(h.policy, racing.packageName, CAMERA);
+            var stale = review(concurrent, racing); queue.remove(0).run();
+            check(!stale.get() && flagsOf(h.policy, racing.packageName, CAMERA) == cameraBefore
+                    && (Boolean)call(h.policy, "isReviewRequired", new Class<?>[]{ApkPackage.class}, racing),
+                    "Installer exemption change silently committed an obsolete permission-review screen");
+            for (String permission : List.of(BACKGROUND, STORAGE)) {
+                Object row = reviewRow(h.policy, racing, permission);
+                check((Boolean)call(row, "changeable", new Class<?>[0]) == exemptAfterPrompt
+                        && (Boolean)call(row, "enabled", new Class<?>[0]) == exemptAfterPrompt,
+                        "Fresh review did not reflect the changed installer exemption: " + permission);
+            }
+            var retry = review(concurrent, racing); queue.remove(0).run();
+            check(retry.get() && attempts.get() == 2,
+                    "Fresh review could not proceed after the installer exemption changed");
+            check(appOp(h.policy, AppOpsManager.OP_FINE_LOCATION, racing.uid())
+                            == (exemptAfterPrompt ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_FOREGROUND)
+                    && appOp(h.policy, AppOpsManager.OP_READ_EXTERNAL_STORAGE, racing.uid())
+                            == (exemptAfterPrompt ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED),
+                    "Reviewed hard/legacy-soft restrictions disagreed with their current exemption");
+            retire(h, racing);
+        }
     }
     private static final class Prompts {
         final List<String> foreground = new ArrayList<>(), background = new ArrayList<>();
@@ -1318,13 +1657,237 @@ public final class RuntimePermissionStateTest {
             ((List<Object>)get(h.process, "activities")).remove(activity);
         }
     }
+    @SuppressWarnings("unchecked")
+    private static void processPermissionGeneration(Harness h) throws Exception {
+        IActivityManager local = (IActivityManager) h.am;
+        IActivityManager manager = binder
+                ? IActivityManager.Stub.asInterface(remote(StandIn.of(IActivityManager.class, local).asBinder()))
+                : local;
+        h.policy.revokeRuntimePermission(NAME, CAMERA, "default:0", 0, "fixture initial state");
+        h.asApp(() -> check(manager.checkPermission(CAMERA, PID, UID) == DENY,
+                "Original process already held the replacement permission"));
+        ApkPackage replacement = pkg(NAME, UID, 36, (byte)7);
+        call(h.pm, "add", new Class<?>[]{ApkPackage.class}, replacement);
+        h.policy.grantRuntimePermission(NAME, CAMERA, "default:0", 0);
+        check(h.policy.checkPermission(NAME, CAMERA) == GRANTED, "Replacement grant was not installed");
+        h.asApp(() -> check(manager.checkPermission(CAMERA, PID, UID) == DENY,
+                "Old process inherited the replacement installation's runtime permission"));
+
+        int newPid = PID + 90;
+        IApplicationThread thread = new IApplicationThread.Default() {
+            final Binder token = new Binder(); @Override public IBinder asBinder() { return token; }
+        };
+        withIdentity(UID, newPid, () -> {
+            Object process = make(type("ActivityTaskManagerService$ProcessRecord"),
+                    new Class<?>[]{h.atm.getClass(), int.class, IApplicationThread.class}, h.atm, newPid, thread);
+            set(process, "packageName", NAME);
+            set(process, "processName", NAME);
+            set(process, "packageCode", replacement);
+            set(process, "ready", true);
+            List<Object> processes = (List<Object>) get(h.atm, "mProcesses");
+            processes.add(process);
+            try {
+                check(manager.checkPermission(CAMERA, newPid, UID) == GRANTED,
+                        "Replacement process did not receive its actual runtime permission");
+                check(manager.checkPermission(CAMERA, newPid, UID + 1) == DENY,
+                        "Permission query admitted a mismatched process UID");
+            } finally { processes.remove(process); }
+        });
+        h.policy.revokeRuntimePermission(NAME, CAMERA, "default:0", 0, "fixture cleanup");
+        h.flush();
+        System.out.println("Runtime process permission generation passed: retired and replacement installations");
+    }
+
+    private static ApkPackage wrapParsed(PackageImpl parsed, int uid, byte signer) throws Exception {
+        parsed.hideAsFinal();
+        ApkPackage apk = (ApkPackage)UNSAFE.allocateInstance(ApkPackage.class);
+        set(apk, "packageName", parsed.getPackageName()); set(apk, "parsed", parsed); set(apk, "mUid", uid);
+        set(apk, "apkPath", "/fixture/" + parsed.getPackageName() + "/base.apk");
+        set(apk, "mDataDir", "/fixture/" + parsed.getPackageName() + "/data");
+        set(apk, "sharedLibraries", field(type("SharedLibraryGraph"), "EMPTY").get(null));
+        set(apk, "mSigningIdentityChecked", true);
+        set(apk, "mVerifiedSignatures", new Signature[]{new Signature(new byte[]{signer})});
+        return apk;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void permissionMetadataAndGroups() throws Exception {
+        PackageImpl oneParsed = (PackageImpl)PackageImpl.forTesting("fixture.meta.one", "/fixture/meta.one/base.apk");
+        oneParsed.setEnabled(true); oneParsed.setTargetSdkVersion(36);
+        ParsedPermissionGroupImpl metaGroup = new ParsedPermissionGroupImpl();
+        metaGroup.setName("fixture.meta.GROUP"); metaGroup.setPackageName("fixture.meta.one");
+        metaGroup.setIcon(11); metaGroup.setLogo(12); metaGroup.setBanner(13);
+        metaGroup.setLabelRes(14); metaGroup.setNonLocalizedLabel("Meta Group");
+        metaGroup.setDescriptionRes(15); metaGroup.setPriority(42);
+        metaGroup.setFlags(PermissionGroupInfo.FLAG_PERSONAL_INFO);
+        metaGroup.setRequestRes(16); metaGroup.setRequestDetailRes(17);
+        metaGroup.setBackgroundRequestRes(18); metaGroup.setBackgroundRequestDetailRes(19);
+        Bundle groupMeta = new Bundle(); groupMeta.putString("k", "group-v");
+        metaGroup.setMetaData(groupMeta);
+        oneParsed.addPermissionGroup(metaGroup);
+
+        ParsedPermissionGroupImpl reservedGroup = new ParsedPermissionGroupImpl();
+        reservedGroup.setName("android.permission-group.RESERVED_TEST"); reservedGroup.setPackageName("fixture.meta.one");
+        oneParsed.addPermissionGroup(reservedGroup);
+
+        ParsedPermissionGroupImpl conflictOne = new ParsedPermissionGroupImpl();
+        conflictOne.setName("fixture.meta.CONFLICT_GROUP"); conflictOne.setPackageName("fixture.meta.one");
+        oneParsed.addPermissionGroup(conflictOne);
+
+        ParsedPermissionGroupImpl sharedOne = new ParsedPermissionGroupImpl();
+        sharedOne.setName("fixture.meta.SHARED_GROUP"); sharedOne.setPackageName("fixture.meta.one");
+        sharedOne.setPriority(10); sharedOne.setNonLocalizedLabel("first");
+        oneParsed.addPermissionGroup(sharedOne);
+
+        ParsedPermissionImpl metaPerm = new ParsedPermissionImpl();
+        metaPerm.setName("fixture.meta.PERM"); metaPerm.setPackageName("fixture.meta.one");
+        metaPerm.setProtectionLevel(PermissionInfo.PROTECTION_DANGEROUS);
+        metaPerm.setGroup("fixture.meta.GROUP");
+        metaPerm.setIcon(21); metaPerm.setLogo(22); metaPerm.setBanner(23);
+        metaPerm.setLabelRes(24); metaPerm.setNonLocalizedLabel("Meta Perm");
+        metaPerm.setDescriptionRes(25); metaPerm.setRequestRes(26);
+        Bundle permMeta = new Bundle(); permMeta.putString("k", "perm-v");
+        metaPerm.setMetaData(permMeta);
+        oneParsed.addPermission(metaPerm);
+
+        ParsedPermissionImpl reservedPerm = new ParsedPermissionImpl();
+        reservedPerm.setName("android.permission.RESERVED_TEST"); reservedPerm.setPackageName("fixture.meta.one");
+        oneParsed.addPermission(reservedPerm);
+
+        ParsedPermissionImpl plainPerm = new ParsedPermissionImpl();
+        plainPerm.setName("fixture.meta.PLAIN"); plainPerm.setPackageName("fixture.meta.one");
+        plainPerm.setProtectionLevel(PermissionInfo.PROTECTION_NORMAL);
+        oneParsed.addPermission(plainPerm);
+
+        ParsedIntentInfoImpl intentInfo = new ParsedIntentInfoImpl();
+        intentInfo.setNonLocalizedLabel("Filter Label");
+        intentInfo.setLabelRes(101);
+        intentInfo.setIcon(202);
+        intentInfo.setHasDefault(true);
+        intentInfo.getIntentFilter().addCategory(Intent.CATEGORY_DEFAULT);
+        intentInfo.getIntentFilter().addAction("fixture.meta.ACTION");
+        ParsedActivityImpl activity = new ParsedActivityImpl();
+        activity.setName("fixture.meta.one.MainActivity");
+        activity.setEnabled(true);
+        activity.setExported(true);
+        activity.addIntent(intentInfo);
+        oneParsed.addActivity(activity);
+
+        PackageImpl twoParsed = (PackageImpl)PackageImpl.forTesting("fixture.meta.two", "/fixture/meta.two/base.apk");
+        twoParsed.setEnabled(true); twoParsed.setTargetSdkVersion(36);
+        ParsedPermissionGroupImpl sharedTwo = new ParsedPermissionGroupImpl();
+        sharedTwo.setName("fixture.meta.SHARED_GROUP"); sharedTwo.setPackageName("fixture.meta.two");
+        sharedTwo.setPriority(20); sharedTwo.setNonLocalizedLabel("second");
+        twoParsed.addPermissionGroup(sharedTwo);
+
+        PackageImpl conflictParsed = (PackageImpl)PackageImpl.forTesting("fixture.meta.conflict", "/fixture/meta.conflict/base.apk");
+        conflictParsed.setEnabled(true); conflictParsed.setTargetSdkVersion(36);
+        ParsedPermissionGroupImpl conflictTwo = new ParsedPermissionGroupImpl();
+        conflictTwo.setName("fixture.meta.CONFLICT_GROUP"); conflictTwo.setPackageName("fixture.meta.conflict");
+        conflictParsed.addPermissionGroup(conflictTwo);
+
+        ApkPackage one = wrapParsed(oneParsed, UID + 10, (byte)7);
+        ApkPackage two = wrapParsed(twoParsed, UID + 11, (byte)7);
+        ApkPackage conflict = wrapParsed(conflictParsed, UID + 12, (byte)8);
+
+        PackageManagerService metaPm = (PackageManagerService)make(PackageManagerService.class,
+                new Class<?>[]{Collection.class, boolean.class}, List.of(one, two, conflict), false);
+        PermissionPolicy localPolicy = metaPm.permissions();
+        if (!binder) set(get(localPolicy, "mCatalog"), "mLoaded", true);
+        IPermissionManager api = api(localPolicy);
+
+        PermissionInfo perm = api.getPermissionInfo("fixture.meta.PERM", "fixture.meta.one", 0);
+        check(perm != null && perm.icon == 21 && perm.logo == 22 && perm.banner == 23
+                && perm.labelRes == 24 && "Meta Perm".contentEquals(perm.nonLocalizedLabel)
+                && perm.descriptionRes == 25 && perm.requestRes == 26,
+                "App-declared permission metadata was not preserved");
+        List<PermissionInfo> byGroup = ((ParceledListSlice<PermissionInfo>)api.queryPermissionsByGroup(
+                "fixture.meta.GROUP", 0)).getList();
+        check(byGroup.size() == 1 && byGroup.get(0).icon == 21 && byGroup.get(0).requestRes == 26,
+                "queryPermissionsByGroup did not preserve app-declared permission metadata");
+
+        PermissionGroupInfo group = api.getPermissionGroupInfo("fixture.meta.GROUP", 0);
+        check(group != null && "fixture.meta.one".equals(group.packageName)
+                && group.icon == 11 && group.logo == 12 && group.banner == 13
+                && group.labelRes == 14 && "Meta Group".contentEquals(group.nonLocalizedLabel)
+                && group.descriptionRes == 15 && group.priority == 42
+                && group.flags == PermissionGroupInfo.FLAG_PERSONAL_INFO
+                && group.requestRes == 16 && group.requestDetailResourceId == 17
+                && group.backgroundRequestResourceId == 18 && group.backgroundRequestDetailResourceId == 19,
+                "App-declared permission-group metadata was not preserved");
+
+        check(api.getPermissionGroupInfo("android.permission-group.RESERVED_TEST", 0) == null
+                && api.getPermissionInfo("android.permission.RESERVED_TEST", "fixture.meta.one", 0) == null,
+                "Application declaration infiltrated reserved android.permission(-group) namespace");
+        check(api.getPermissionGroupInfo("fixture.meta.CONFLICT_GROUP", 0) == null,
+                "Conflicting permission-group across distinct signers did not fail closed");
+        PermissionGroupInfo shared = api.getPermissionGroupInfo("fixture.meta.SHARED_GROUP", 0);
+        check(shared != null && shared.priority == 20 && "second".contentEquals(shared.nonLocalizedLabel),
+                "Same-signer duplicate permission-group did not take the last declaration");
+
+        List<PermissionGroupInfo> allGroups = ((ParceledListSlice<PermissionGroupInfo>)localPolicy
+                .getAllPermissionGroups(0)).getList();
+        PermissionGroupInfo found = null;
+        for (PermissionGroupInfo candidate : allGroups) {
+            check(!"fixture.meta.CONFLICT_GROUP".equals(candidate.name),
+                    "Conflicting permission-group leaked into getAllPermissionGroups");
+            if ("fixture.meta.GROUP".equals(candidate.name)) found = candidate;
+        }
+        check(found != null && found.icon == 11, "App-declared permission-group missing from getAllPermissionGroups");
+        found.icon = 0; found.nonLocalizedLabel = "mutated";
+        PermissionGroupInfo reread = localPolicy.getPermissionGroupInfo("fixture.meta.GROUP", 0);
+        check(reread.icon == 11 && "Meta Group".contentEquals(reread.nonLocalizedLabel),
+                "getAllPermissionGroups did not return defensive copies");
+
+        // Verify metaData from ParsedPermission/ParsedPermissionGroup flows through and respects GET_META_DATA.
+        PermissionInfo permWithMeta = api.getPermissionInfo("fixture.meta.PERM", "fixture.meta.one",
+                PackageManager.GET_META_DATA);
+        PermissionGroupInfo groupWithMeta = api.getPermissionGroupInfo("fixture.meta.GROUP",
+                PackageManager.GET_META_DATA);
+        check(perm.metaData == null && permWithMeta.metaData != null
+                && "perm-v".equals(permWithMeta.metaData.getString("k")),
+                "getPermissionInfo did not respect GET_META_DATA");
+        check(group.metaData == null && groupWithMeta.metaData != null
+                && "group-v".equals(groupWithMeta.metaData.getString("k")),
+                "getPermissionGroupInfo did not respect GET_META_DATA");
+        check(byGroup.get(0).metaData == null
+                && ((ParceledListSlice<PermissionInfo>)api.queryPermissionsByGroup(
+                        "fixture.meta.GROUP", PackageManager.GET_META_DATA)).getList().get(0).metaData != null,
+                "queryPermissionsByGroup did not respect GET_META_DATA");
+        check(found.metaData == null
+                && ((ParceledListSlice<PermissionGroupInfo>)localPolicy.getAllPermissionGroups(
+                        PackageManager.GET_META_DATA)).getList().stream()
+                        .anyMatch(g -> "fixture.meta.GROUP".equals(g.name) && g.metaData != null),
+                "getAllPermissionGroups did not respect GET_META_DATA");
+        // A declaration without <meta-data> reports null, not an empty Bundle (PackageInfoUtils).
+        check(api.getPermissionInfo("fixture.meta.PLAIN", "fixture.meta.one",
+                        PackageManager.GET_META_DATA).metaData == null
+                && api.getPermissionGroupInfo("fixture.meta.SHARED_GROUP",
+                        PackageManager.GET_META_DATA).metaData == null,
+                "Declaration without meta-data reported an empty metaData Bundle");
+        permWithMeta.metaData.putString("k", "mutated");
+        check("perm-v".equals(localPolicy.getPermissionInfo("fixture.meta.PERM", "fixture.meta.one",
+                PackageManager.GET_META_DATA).metaData.getString("k")),
+                "PermissionCatalog did not defensively copy metaData Bundle");
+
+        List<ResolveInfo> resolved = one.queryIntentActivities(
+                new Intent("fixture.meta.ACTION"), null, PackageManager.MATCH_DEFAULT_ONLY);
+        check(resolved.size() == 1 && "Filter Label".contentEquals(resolved.get(0).nonLocalizedLabel)
+                && resolved.get(0).icon == 202 && resolved.get(0).iconResourceId == 202,
+                "Match.resolveInfo did not preserve nonLocalizedLabel and iconResourceId");
+    }
+
     public static int run(boolean binderTransport) throws Exception {
         binder = binderTransport; checks = 0;
         Harness harness = new Harness();
-        exemptions(harness); legacyRestricted(harness); decisions(harness); groups(harness); exclusions(harness); lifecycle(harness);
+        exemptions(harness); legacyRestricted(harness); legacyReview(harness); legacyReviewCoordinator(harness);
+        legacyReviewManaged(harness); legacyReviewRestricted(harness);
+        decisions(harness); groups(harness); exclusions(harness); lifecycle(harness);
         backgroundConsent(harness);
         installerAllowlist(harness);
         concurrentAllowlists(harness);
+        processPermissionGeneration(harness);
+        permissionMetadataAndGroups();
 
         return checks;
     }
