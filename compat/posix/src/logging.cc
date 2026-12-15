@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <gesher/logging.h>
 #include <gesher/system_properties.h>
+#include <unistd.h>
 #include <windows.h>
 #include <algorithm>
 #include <array>
@@ -87,7 +88,29 @@ struct Destination {
     }
     wchar_t name[64];
     std::swprintf(name, 64, L"Local\\gesher-log-%016llx", static_cast<unsigned long long>(hash));
-    mutex.value = CreateMutexW(nullptr, FALSE, name);
+    // Protected guests receive one authority-created unnamed mutex per package.
+    // A default-DACL named mutex cannot be safely reopened by another DLL or
+    // sibling process, and a desktop-controlled name cannot establish trust.
+#ifdef _WIN32
+    using Enabled = bool (*)();
+    auto enabled = reinterpret_cast<Enabled>(GetProcAddress(GetModuleHandleW(nullptr),
+        "gesher_protected_runtime_enabled"));
+    if (enabled && enabled()) {
+      using Acquire = uint32_t (*)(uint64_t*);
+      auto acquire = reinterpret_cast<Acquire>(GetProcAddress(GetModuleHandleW(nullptr),
+          "gesher_protected_log_mutex"));
+      uint64_t handle = 0;
+      const DWORD status = acquire ? acquire(&handle) : ERROR_ACCESS_DENIED;
+      if (status == ERROR_SUCCESS && handle && handle <= UINTPTR_MAX) {
+        mutex.value = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(handle));
+      } else {
+        SetLastError(status != ERROR_SUCCESS ? status : ERROR_INVALID_HANDLE);
+      }
+    } else
+#endif
+    {
+      mutex.value = CreateMutexW(nullptr, FALSE, name);
+    }
     if (!mutex.value) {
       if (error) *error = "cannot open the log mutex (Windows error " + std::to_string(GetLastError()) + ")";
       return false;
@@ -426,7 +449,7 @@ void Record(int buffer, int priority, const char* tag, const char* text) {
     text_size = std::min<size_t>(redacted.size(), 4096);
   }
   Header header{kMagic, static_cast<uint32_t>(sizeof(Header) + tag_size + text_size), 0,
-                GetCurrentProcessId(), GetCurrentThreadId(), priority, buffer,
+                GetCurrentProcessId(), static_cast<uint32_t>(gettid()), priority, buffer,
                 static_cast<uint32_t>(tag_size), static_cast<uint32_t>(text_size)};
   // The existing wire format bounds each field to 4096 bytes. Keep the one
   // atomic append and rollback path without a heap allocation per record.

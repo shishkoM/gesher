@@ -38,13 +38,60 @@ if(GESHER_STRIP)
   add_link_options(-s)
 endif()
 
+# Machine-installed optional USB authority has only Win32 dependencies.
+add_subdirectory(compat/usb_storage)
+
 # gesher-base: POSIX/Linux interfaces implemented on Win32.
 include(compat/posix/posix.cmake)
+
+add_executable(gesher_usb_block_guest_test
+  tests/exec/usb_block_guest.cc
+  compat/usb_storage/block_channel.cc)
+target_compile_options(gesher_usb_block_guest_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(gesher_usb_block_guest_test PRIVATE gesher_posix gesher_bionic)
+
+# The executable and independently linked DLL must share the exact same
+# authorized media session, including its stream serialization and revocation.
+add_library(gesher_usb_block_owner_module_test SHARED
+  tests/exec/usb_block_owner_module_test.cc)
+set_target_properties(gesher_usb_block_owner_module_test PROPERTIES PREFIX "")
+target_compile_options(gesher_usb_block_owner_module_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(gesher_usb_block_owner_module_test PRIVATE gesher_posix)
+add_executable(gesher_usb_block_owner_test
+  tests/exec/usb_block_owner_test.cc
+  compat/usb_storage/block_channel.cc)
+target_compile_options(gesher_usb_block_owner_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(gesher_usb_block_owner_test PRIVATE gesher_posix)
+
+# Manual read-only QA of an explicitly selected physical USB disk interface.
+add_executable(gesher_usb_block_physical_test EXCLUDE_FROM_ALL
+  tests/exec/usb_block_physical.cc
+  compat/usb_storage/block_channel.cc
+  compat/usb_storage/block_broker_server.cc
+  compat/usb_storage/host_disk.cc)
+target_compile_options(gesher_usb_block_physical_test PRIVATE -Wall -Wextra -Werror)
+target_link_options(gesher_usb_block_physical_test PRIVATE -municode)
+target_link_libraries(gesher_usb_block_physical_test PRIVATE gesher_posix cfgmgr32)
+add_executable(rooted_storage_probe tests/sandbox/rooted-storage-probe.cc)
+target_compile_options(rooted_storage_probe PRIVATE -Wall -Wextra -Werror)
+target_link_options(rooted_storage_probe PRIVATE -municode)
+target_link_libraries(rooted_storage_probe PRIVATE gesher_posix)
 
 # gesher: the ELF loader for x86-64 Android .so files (Phase 6).
 include(compat/elf/elf.cmake)
 # gesher: the bionic shim the loaded .so files link against (Phase 6).
 include(compat/bionic/bionic.cmake)
+
+# Isolated fixture only: run the upstream optional Android filesystem tools
+# through the production ELF/Bionic/POSIX route on broker-backed test media.
+add_executable(usb_filesystem_tools_test
+  tests/exec/usb_filesystem_tools_test.cc
+  compat/elf/exec/spawn_actions.cc
+  compat/elf/exec/gesher_shell.cc
+  compat/usb_storage/block_channel.cc)
+target_compile_options(usb_filesystem_tools_test PRIVATE -Wall -Wextra -Werror -fexceptions)
+target_link_libraries(usb_filesystem_tools_test PRIVATE
+  gesher_exec_spawn gesher_bionic gesher_elf bcrypt shell32)
 
 include(cmake/aosp/third_party.cmake)
 include(cmake/aosp/system.cmake)
@@ -66,6 +113,8 @@ include(compat/credentials/credentials.cmake)
 include(compat/install/install.cmake)
 # Framework natives real apps need: SQLite, android.database, animators (docs/e2e.md).
 include(cmake/aosp/framework_e2e.cmake)
+target_link_libraries(rooted_storage_host_probe PRIVATE sqlite)
+target_link_libraries(appcontainer_installed_media_probe PRIVATE sqlite)
 # gesher: Start menu shortcuts and AppUserModelIDs for installed apps (shell track).
 include(cmake/aosp/shell.cmake)
 # gesher: the device-state services' Windows side: alarms, clipboard, toasts, power (devsvc track).
@@ -129,6 +178,10 @@ target_compile_definitions(madvise_probe PRIVATE GESHER_MADVISE_MAIN)
 target_compile_options(madvise_probe PRIVATE -Wall -Wextra -Werror)
 set_target_properties(madvise_probe PROPERTIES LINKER_LANGUAGE CXX)
 
+# Native SIGSEGV delivery and recovery through the Windows exception bridge.
+add_executable(fault_context_probe probes/posix/fault_context_probe.cc)
+target_compile_options(fault_context_probe PRIVATE -Wall -Wextra -Werror)
+
 # eventfd and epoll, for libutils' Looper; also run in CI on Windows.
 add_executable(epoll_probe probes/posix/epoll_probe.cc)
 target_compile_options(epoll_probe PRIVATE -Wall -Wextra -Werror)
@@ -171,6 +224,18 @@ add_executable(xattr_fd_host_test tests/native/xattr_fd_host_test.cc)
 target_compile_options(xattr_fd_host_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(xattr_fd_host_test PRIVATE gesher_posix advapi32)
 
+# AF_UNIX SOCK_SEQPACKET (N44): the walk over queued record bytes that finds
+# the peer's reset marker, against queues that end inside a record.
+add_executable(seqpacket_queue_host_test tests/native/seqpacket_queue_host_test.cc)
+target_compile_options(seqpacket_queue_host_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(seqpacket_queue_host_test PRIVATE gesher_posix)
+
+# SCM_RIGHTS between real separate processes (N43): receiving ends in another
+# process, per-sender quotas and authenticated stream queues (needs binderd).
+add_executable(unix_rights_process_test tests/native/unix_rights_process_test.cc)
+target_compile_options(unix_rights_process_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(unix_rights_process_test PRIVATE gesher_posix)
+
 add_executable(storage_policy_host_test tests/native/storage_policy_host_test.cc)
 target_compile_options(storage_policy_host_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(storage_policy_host_test PRIVATE gesher_posix sqlite)
@@ -208,6 +273,10 @@ target_link_libraries(netlink_route_test PRIVATE gesher_posix)
 add_executable(pipe_kernel_test tests/native/pipe_kernel_test.cc)
 target_compile_options(pipe_kernel_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(pipe_kernel_test PRIVATE gesher_posix)
+
+add_executable(pipe_epoll_alias_probe tests/native/pipe_epoll_alias_probe.cc)
+target_compile_options(pipe_epoll_alias_probe PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(pipe_epoll_alias_probe PRIVATE gesher_posix)
 
 add_executable(revocable_file_test tests/native/revocable_file_test.cc)
 target_compile_options(revocable_file_test PRIVATE -Wall -Wextra -Werror)
@@ -278,6 +347,12 @@ target_link_libraries(pthread_attributes_target_test PRIVATE gesher_bionic geshe
 add_executable(art_shim_test tests/native/art_shim_test.cc)
 target_compile_options(art_shim_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(art_shim_test PRIVATE gesher_bionic gesher_elf)
+# ADR 0098: the x86-64 ART symbol layer as an ART-hooking framework (LSPlant
+# with Dobby) finds, calls and hooks it (tests/native/art_lsplant_test.so,
+# built with the NDK by native-libs.yml); ART's side faked in the test.
+add_executable(art_symbol_layer_test tests/native/art_symbol_layer_test.cc)
+target_compile_options(art_symbol_layer_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(art_symbol_layer_test PRIVATE gesher_bionic gesher_elf)
 # ADR 0086: the arm64 stand-ins loaded by LoadArtShimArm64 and run by the arm64
 # translator (gesher_arm64.dll), their imports bound to recording host fakes.
 add_executable(art_shim_arm64_test tests/native/art_shim_arm64_test.cc)
@@ -342,6 +417,15 @@ add_executable(dlopen_errors_test tests/native/dlopen_errors_test.cc)
 target_compile_options(dlopen_errors_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(dlopen_errors_test PRIVATE gesher_posix)
 
+# Libraries stored in an APK, opened by "base.apk!/<entry>" paths as bionic's
+# linker opens them (compat/bionic/zip_library.cc), through gesher-base's and
+# the bionic shim's dlopen (tests/native/apk_zip_lib.so, built with the NDK by
+# native-libs.yml).
+add_executable(apk_zip_dlopen_test tests/native/apk_zip_dlopen_test.cc)
+target_include_directories(apk_zip_dlopen_test PRIVATE compat/bionic)
+target_compile_options(apk_zip_dlopen_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(apk_zip_dlopen_test PRIVATE gesher_bionic gesher_elf ziparchive psapi)
+
 # The window-thread watch's clock (compat/input/thread_watch.cc): awake time.
 add_executable(thread_watch_clock_test tests/native/thread_watch_clock_test.cc
   compat/input/thread_watch.cc)
@@ -382,6 +466,13 @@ add_executable(futex_test tests/native/futex_test.cc)
 target_compile_options(futex_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(futex_test PRIVATE gesher_posix)
 
+# Separate processes on one MAP_SHARED file: requeue, both clocks, interrupt,
+# PI hand-off and owner death, robust lists (futex_process_contract_test.inc;
+# the same source runs on the Linux kernel in tools/test_futex_contracts.py).
+add_executable(futex_process_test tests/native/futex_process_test.cc)
+target_compile_options(futex_process_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(futex_process_test PRIVATE gesher_posix)
+
 add_executable(realtime_signals_test tests/native/realtime_signals_test.cc)
 target_compile_options(realtime_signals_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(realtime_signals_test PRIVATE gesher_posix)
@@ -389,6 +480,20 @@ target_link_libraries(realtime_signals_test PRIVATE gesher_posix)
 add_executable(realtime_signal_contract_test tests/exec/realtime_signals_contract.c)
 target_compile_options(realtime_signal_contract_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(realtime_signal_contract_test PRIVATE gesher_posix)
+
+# Alternate signal stacks of the actual POSIX layer: SA_ONSTACK delivery on
+# the supplied stack, nesting, siglongjmp, load and a real stack overflow
+# (the same fixture runs on Linux and as NDK ELF programs, exec.yml).
+add_executable(altstack_contract_test tests/exec/altstack_contract.c)
+target_compile_options(altstack_contract_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(altstack_contract_test PRIVATE gesher_posix)
+
+# Windows exceptions as Linux signals with the faulting machine context
+# (roadmap #56 N19): siginfo, registers, and the handler's changes applied on
+# return (the same fixture runs on Linux and as NDK ELF programs, exec.yml).
+add_executable(fault_contract_test tests/exec/fault_contract.c)
+target_compile_options(fault_contract_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(fault_contract_test PRIVATE gesher_posix)
 
 add_library(futex_test_module SHARED tests/native/futex_test_module.cc)
 set_target_properties(futex_test_module PROPERTIES PREFIX "")

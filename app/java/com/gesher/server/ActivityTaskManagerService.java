@@ -102,7 +102,7 @@ import java.util.function.Consumer;
  * no process starts one ({@link #startProcess}, ProcessList.startProcessLocked): a new
  * dalvikvm running {@code android.app.GesherAppProcess} for the package ({@link Zygote}: no
  * fork on Windows), which attaches with the start sequence number it was given
- * ({@code ActivityThread.attach} → {@link ActivityManagerService#attachApplication}) and is
+ * ({@code ActivityThread.attach} ג†’ {@link ActivityManagerService#attachApplication}) and is
  * bound to the package ({@code IApplicationThread.bindApplication}). A process may also
  * start by itself and offer itself (gesher-app {@code --system-server}): a start asked by
  * such a process goes to it. The activities start once the process reports
@@ -110,6 +110,21 @@ import java.util.function.Consumer;
  * activity, service or provider client left is told to exit ({@code scheduleExit},
  * {@link #maybeExit}), as ActivityManager kills the process of a removed task or an empty
  * cached process.
+ *
+ * <p>Lock order: the package manager's monitor ({@code mPm}) before this service's monitor,
+ * and this monitor before the URI grant table ({@link UriGrants}). Code holding this monitor
+ * never takes {@code mPm}: package currency is read without it ({@link #activityCodeCurrent}),
+ * and anything that needs {@code mPm} (preparing or publishing URI grants, caller snapshots)
+ * runs before entering this monitor and is revoked afterwards if the commit is refused.
+ * Such a batch is published under its own owner: a result's stays with that owner, which
+ * the receiving record keeps; a start's intent or a document-picker selection moves to the
+ * receiving record's token on commit (UriGrants.transferOwner takes only the grant table's
+ * monitor, after this one). Between publication and a refused commit the target package
+ * can already use the grants: the window spans one acquisition of this monitor, and the
+ * revocation follows as soon as it is released. A
+ * refusal means the receiver retired or the start was cancelled meanwhile, so the grants
+ * were valid for the target when published; hiding them until the commit would need a
+ * second, inactive grant state in {@link UriGrants}.
  */
 public final class ActivityTaskManagerService extends IActivityTaskManager.Default {
     @Override
@@ -247,6 +262,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         private boolean resultDelivered;
         private Runnable releaseCover;
         private boolean completed;
+        /** An install request: the result follows the install, not the confirmation. */
+        private boolean deferred;
 
         InstallConfirmationVisit(IBinder sourceToken, ProcessRecord expectedProcess,
                 String resultWho, int requestCode) {
@@ -265,15 +282,25 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         }
 
         void detachResult() {
-            deliver(false);
+            deliver(android.app.Activity.RESULT_CANCELED, null);
         }
 
-        private void deliver(boolean confirmed) {
+        /** PackageInstallerService.startInstallIntent: only deliverInstallResult answers. */
+        void deferResult() {
+            deferred = true;
+        }
+
+        private void deliver(int resultCode, Intent data) {
             if (resultDelivered || source == null || requestCode < 0) return;
             resultDelivered = true;
-            deliverResult(source, resultWho, requestCode,
-                    confirmed ? android.app.Activity.RESULT_OK : android.app.Activity.RESULT_CANCELED,
-                    null, process);
+            deliverResult(source, resultWho, requestCode, resultCode, data, process);
+        }
+
+        /** An install request's result, once its install really ended (or never started). */
+        void deliverInstallResult(int resultCode, Intent data) {
+            synchronized (mLaunchLock) {
+                deliver(resultCode, data);
+            }
         }
 
         void cover(Intent intent) {
@@ -285,12 +312,42 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 if (completed) return;
                 completed = true;
                 try {
-                    deliver(confirmed);
+                    if (!deferred) {
+                        deliver(confirmed ? android.app.Activity.RESULT_OK
+                                : android.app.Activity.RESULT_CANCELED, null);
+                    }
                 } finally {
                     if (releaseCover != null) releaseCover.run();
                 }
             }
         }
+    }
+
+    /** Runs an installer continuation as serialized launch work (InstallRequest.confirm). */
+    int underLaunchLock(java.util.function.IntSupplier action) {
+        synchronized (mLaunchLock) {
+            return action.getAsInt();
+        }
+    }
+
+    /** An install request's content (ActivityManagerService.openInstallContent). */
+    android.content.res.AssetFileDescriptor openInstallContent(android.net.Uri uri, ApkPackage caller,
+            boolean asCaller, java.util.function.Consumer<Runnable> cancel) throws java.io.IOException {
+        ActivityManagerService am = mAm;
+        if (am == null) throw new java.io.FileNotFoundException("No content provider access");
+        return am.openInstallContent(uri, caller, asCaller, cancel);
+    }
+
+    /** A live, attached process of exactly {@code code} whose identity a read can use, or -1. */
+    synchronized int installReadPid(ApkPackage code) {
+        for (int i = mProcesses.size() - 1; i >= 0; i--) {
+            ProcessRecord app = mProcesses.get(i);
+            if (app.packageCode == code && app.ready && !app.exiting && !app.dead && !app.pidSuperseded
+                    && authenticatedPackageCodeForPid(app.pid, app.uid) == code) {
+                return app.pid;
+            }
+        }
+        return -1;
     }
 
     /** Opens the unknown-source choice for an already committed installer continuation. */
@@ -469,6 +526,10 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         boolean stopWhenIdle;
         /** Results for it (ActivityResultItem), sent when it is resumed. */
         final List<ResultInfo> pendingResults = new ArrayList<>();
+        /** Owners of URI grants carried by results accepted for this record. */
+        final List<IBinder> resultGrantOwners = new java.util.concurrent.CopyOnWriteArrayList<>();
+        /** A replacement launch waits for an outstanding resume's result dispatch. */
+        boolean resumeDispatching;
         /** Intents delivered to a history record before its first client launch. */
         final List<ReferrerIntent> pendingNewIntents = new ArrayList<>();
         /** The state it saved when it was last stopped. */
@@ -563,6 +624,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     /** Accepted system Settings requests, including queued/headless windows. Guarded by this. */
     private final java.util.Set<ExactAlarmSettingsSession> mExactAlarmSettingsSessions = new java.util.HashSet<>();
     private BluetoothRequests mBluetoothRequests; // server-local backend injection for tests
+    private volatile AuthService mAuth; // confirms ACTION_CONFIRM_DEVICE_CREDENTIAL (ADR 0091)
     private final Set<NativeUiActivity> mNativeUiActivities = new HashSet<>();
     private DialRequests mDialRequests = new DialRequests(); // server-local dialog injection for tests
     private final ThreadLocal<String> mVerifiedCreator = new ThreadLocal<>();
@@ -625,6 +687,12 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         return thread;
     });
     private boolean mTaskCallbackPending; // Guarded by this.
+    /** ActivityTaskSupervisor.cleanUpRemovedTask posts cleanUpServices; so does Gesher. */
+    private final Executor mRemovedTaskServices = Executors.newSingleThreadExecutor(work -> {
+        Thread thread = new Thread(work, "removed-task-services");
+        thread.setDaemon(true);
+        return thread;
+    });
     /** The activity told it is the top resumed one (onTopResumedActivityChanged), or null. */
     private ActivityRecord mTopResumed;
 
@@ -648,6 +716,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     /** Processes started for a package and not attached yet, by start sequence number. */
     private final Map<Long, PendingProcess> mStarting = new HashMap<>();
     private long mNextStartSeq = 1;
+    private boolean mDeviceStopping;
+    private final Map<String, Integer> mProtectedStops = new HashMap<>();
     /** How app processes are started; null: they start by themselves and attach. */
     private volatile ProcessStarter mStarter;
     /** The OS exit code of the latest start, unknown until that process actually exits. */
@@ -718,6 +788,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         final Consumer<ProcessRecord> work;
         final Runnable canceled;
         ProcessExitStatus.Generation launchGeneration;
+        // Attach identity also covers self-attached processes without a start generation.
+        ProcessRecord awaitingProcess;
 
         PendingWork(ApkPackage owner, String component, ApkPackage.ComponentKind kind,
                 String processName, Consumer<ProcessRecord> work, Runnable canceled) {
@@ -732,20 +804,80 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
 
         boolean current(PackageManagerService pm) {
             return pm.get(packageName) == owner && !pm.isRemovalPending(packageName)
+                    && !pm.permissions().isReviewRequired(owner)
                     && (component == null ? owner.matchesEnabledApplication(0)
                             : owner.componentEnabled(component, kind));
         }
     }
 
     ActivityTaskManagerService(PackageManagerService pm) {
+        this(pm, new PermissionRequests(pm));
+    }
+
+    ActivityTaskManagerService(PackageManagerService pm, PermissionRequests permissionRequests) {
         mPm = pm;
-        mPermissionRequests = new PermissionRequests(pm);
+        mPermissionRequests = permissionRequests;
         mExactAlarmRequests = pm.exactAlarmAccessRequests();
         mBluetoothRequests = new BluetoothRequests(pm);
     }
 
+    PermissionRequests permissionRequests() { return mPermissionRequests; }
+
     void setActivityManager(ActivityManagerService am) {
         mAm = am;
+    }
+
+    /** Captured caller state, never the Binder identity of a later consent worker. */
+    boolean componentReviewForeground(int uid, boolean system) {
+        if (system) return true;
+        AppOpsService.UidState state = appOpsUidStates().get(uid);
+        return state != null && state.state() <= android.app.AppOpsManager.UID_STATE_FOREGROUND;
+    }
+
+    /**
+     * Component requests cannot execute APK code while legacy review is pending.
+     * Foreground callers may request the same trusted, asynchronous review as an
+     * Activity launch. The caller supplies already authenticated authority and owns
+     * cancellation/retry; a background request settles without showing a dialog.
+     */
+    void requestComponentPermissionReview(ApkPackage owner, boolean foreground,
+            java.util.function.BooleanSupplier current, Runnable approved, Runnable canceled) {
+        final NativeUiActivity cover;
+        boolean eligible = foreground && current.getAsBoolean();
+        synchronized (this) {
+            cover = eligible && mPm.get(owner.packageName) == owner
+                    && !mPm.isRemovalPending(owner.packageName) && owner.matchesEnabledApplication(0)
+                    && mNativeUiActivities.size() < 16 ? new NativeUiActivity(null) : null;
+        }
+        if (cover == null) { canceled.run(); return; }
+        long identity = Binder.clearCallingIdentity();
+        try {
+            cover.pauseCovered(true);
+            updateTopResumed();
+            mPermissionRequests.reviewPermissions(owner).whenComplete((confirmed, failure) -> {
+                long workerIdentity = Binder.clearCallingIdentity();
+                try {
+                    cover.finish(() -> {
+                        boolean cancelAttempted = false;
+                        try {
+                            if (failure == null && Boolean.TRUE.equals(confirmed) && current.getAsBoolean()
+                                    && mPm.get(owner.packageName) == owner
+                                    && !mPm.isRemovalPending(owner.packageName)
+                                    && owner.matchesEnabledApplication(0)
+                                    && !mPm.permissions().isReviewRequired(owner)) approved.run();
+                            else { cancelAttempted = true; canceled.run(); }
+                        } catch (RuntimeException | LinkageError unavailable) {
+                            SystemServer.log("component permission review failed: "
+                                    + unavailable.getClass().getSimpleName());
+                            if (!cancelAttempted) canceled.run();
+                        }
+                    });
+                } finally { Binder.restoreCallingIdentity(workerIdentity); }
+            });
+        } catch (RuntimeException | LinkageError unavailable) {
+            cover.finish(canceled);
+            SystemServer.log("component permission review unavailable: " + unavailable.getClass().getSimpleName());
+        } finally { Binder.restoreCallingIdentity(identity); }
     }
 
     void attachShortcuts(DesktopShortcutService shortcuts) {
@@ -853,7 +985,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     || mPm.isRemovalPending(app.packageName)) continue;
             int state = android.app.AppOpsManager.UID_STATE_CACHED;
             int capabilities = 0;
-            if (app.inProcessActivityState == State.RESUMING
+            if (app.inProcessActivityState == State.LAUNCHING
+                    || app.inProcessActivityState == State.RESUMING
                     || app.inProcessActivityState == State.RESUMED) {
                 state = android.app.AppOpsManager.UID_STATE_TOP;
                 capabilities = android.app.ActivityManager.PROCESS_CAPABILITY_FOREGROUND_LOCATION
@@ -866,7 +999,12 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             }
             for (ActivityRecord activity : app.activities) {
                 if (activity.finishing || mHiddenTasks.contains(activity.taskId)) continue;
-                if (activity.state == State.RESUMED || activity.state == State.RESUMING) {
+                // LaunchActivityItem runs onCreate/onStart before the accompanying
+                // ResumeActivityItem acknowledges the visible launch.
+                boolean visibleLaunch = activity.state == State.LAUNCHING && !activity.launchingPaused
+                        && mActivities.contains(activity) && activityCodeCurrent(activity)
+                        && isVisible(activity);
+                if (visibleLaunch || activity.state == State.RESUMED || activity.state == State.RESUMING) {
                     state = android.app.AppOpsManager.UID_STATE_TOP;
                     capabilities = android.app.ActivityManager.PROCESS_CAPABILITY_FOREGROUND_LOCATION
                             | android.app.ActivityManager.PROCESS_CAPABILITY_FOREGROUND_CAMERA
@@ -888,6 +1026,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
 
     UriGrants uriGrants() {
         return mAm != null ? mAm.uriGrants() : null;
+    }
+
+    ClipboardImageProvider clipboardImages() {
+        ActivityManagerService am = mAm;
+        return am != null ? am.providers().clipboardImages() : null;
     }
 
     /** Resolves a native foreground observation to a current, authenticated application. */
@@ -989,6 +1132,29 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
 
     void setUsageStats(DesktopUsageStatsService usageStats) { mUsageStats = usageStats; }
 
+    private final java.util.List<java.util.function.BiConsumer<ComponentName, Intent>> mActivityEnded =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Server-local: told the component and launch intent of each activity that ends
+     * (destroyed, or its process died). Listeners must not block or take the caller's locks.
+     */
+    void onActivityEnded(java.util.function.BiConsumer<ComponentName, Intent> listener) {
+        mActivityEnded.add(java.util.Objects.requireNonNull(listener));
+    }
+
+    private void activityEnded(ActivityRecord record) {
+        if (mActivityEnded.isEmpty()) return;
+        ComponentName component = new ComponentName(record.info.packageName, record.info.name);
+        for (java.util.function.BiConsumer<ComponentName, Intent> listener : mActivityEnded) {
+            try {
+                listener.accept(component, record.intent);
+            } catch (RuntimeException failure) {
+                SystemServer.log("activity end listener failed: " + failure);
+            }
+        }
+    }
+
     void flushUsageStats() {
         if (mUsageStats != null) mUsageStats.flush();
     }
@@ -1015,30 +1181,75 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         final ActivityRecord source;
         final ProcessRecord process;
         final ApkPackage code;
+        final ActivityRecord recipient;
+        final ProcessRecord recipientProcess;
+        final ApkPackage recipientCode;
+        final String targetWho;
+        final int targetCode;
+        final IBinder reservationKey;
+        final boolean forwarded = (intent.getFlags() & Intent.FLAG_ACTIVITY_FORWARD_RESULT) != 0;
         final Object reservation = new Object();
         synchronized (this) {
             source = forToken(token);
             if (source == null || source.app == null || source.app.thread == null
                     || source.finishing || source.state == State.DESTROYED || source.app.exiting
-                    || !mProcesses.contains(source.app) || caller == null || requestCode < 0
+                    || !mProcesses.contains(source.app) || caller == null
                     || source.app.pid != Binder.getCallingPid()
                     || !caller.asBinder().equals(source.app.thread.asBinder())
                     || !source.info.packageName.equals(callingPackage)
                     || !source.info.packageName.equals(source.app.packageName)) {
                 throw new SecurityException("Account chooser must come from its own live activity");
             }
-            if (mAccounts == null) return ActivityManager.START_INTENT_NOT_RESOLVED;
-            if (mAccountChoosers.containsKey(token) || mAccountChoosers.size() >= 16) {
-                throw new IllegalStateException("Account chooser already pending");
+            if (forwarded && requestCode >= 0) {
+                return ActivityManager.START_FORWARD_AND_REQUEST_CONFLICT;
+            }
+            if (!forwarded && requestCode < 0) {
+                throw new SecurityException("Account chooser must come from its own live activity");
             }
             process = source.app; code = mPm.get(callingPackage);
             if (code == null) throw new SecurityException("Unknown chooser package");
-            mAccountChoosers.put(token, reservation);
+            // Every check that can refuse the start comes before a forwarded result's
+            // route is taken from the trampoline: a refused start leaves it in place.
+            if (mAccounts == null) return ActivityManager.START_INTENT_NOT_RESOLVED;
+            reservationKey = token;
+            if (mAccountChoosers.containsKey(reservationKey) || mAccountChoosers.size() >= 16) {
+                throw new IllegalStateException("Account chooser already pending");
+            }
+            if (forwarded) {
+                ActivityResultRoute route = takeForwardResultLocked(source);
+                recipient = route.recipient;
+                targetWho = route.who;
+                targetCode = route.requestCode;
+                recipientProcess = recipient != null ? recipient.app : null;
+                recipientCode = recipient != null ? mPm.get(recipient.info.packageName) : null;
+            } else {
+                recipient = source;
+                recipientProcess = process;
+                recipientCode = code;
+                targetWho = resultWho;
+                targetCode = requestCode;
+            }
+            mAccountChoosers.put(reservationKey, reservation);
             updateIdle();
         }
         AccountChooser.Lifetime lifetime = new AccountChooser.Lifetime() {
             private boolean valid() {
-                return mAccountChoosers.get(token) == reservation && source.app == process
+                if (mAccountChoosers.get(reservationKey) != reservation) return false;
+                if (forwarded && recipient == null) {
+                    // No activity waits for the result (AOSP shows the chooser all the
+                    // same): the choice still grants the starting package the account.
+                    return !process.exiting && mProcesses.contains(process)
+                            && mPm.get(callingPackage) == code;
+                }
+                if (forwarded) {
+                    return recipient.app == recipientProcess
+                            && recipientProcess != null && !recipientProcess.exiting
+                            && mProcesses.contains(recipientProcess)
+                            && !recipient.finishing && recipient.state != State.DESTROYED
+                            && mActivities.contains(recipient)
+                            && mPm.get(recipient.info.packageName) == recipientCode;
+                }
+                return source.app == process
                         && !process.exiting && mProcesses.contains(process)
                         && !source.finishing && source.state != State.DESTROYED
                         && mActivities.contains(source) && mPm.get(callingPackage) == code;
@@ -1058,13 +1269,16 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 boolean deliver;
                 synchronized (ActivityTaskManagerService.this) {
                     deliver = lifetime.active();
-                    mAccountChoosers.remove(token, reservation);
+                    mAccountChoosers.remove(reservationKey, reservation);
                     updateIdle();
                     ActivityTaskManagerService.this.notifyAll();
                 }
-                if (deliver) deliverResult(source, resultWho, requestCode, data == null
-                        ? android.app.Activity.RESULT_CANCELED : android.app.Activity.RESULT_OK, data);
+                if (deliver && recipient != null && targetCode >= 0) {
+                    deliverResult(recipient, targetWho, targetCode, data == null
+                            ? android.app.Activity.RESULT_CANCELED : android.app.Activity.RESULT_OK, data);
+                }
             };
+            final IBinder launchToken = forwarded && recipient != null ? recipient.token : token;
             AccountChooser.Launcher launcher = (authIntent, finished) -> {
                 if (authIntent.getComponent() == null || !lifetime.active()) return false;
                 // The authenticator's response validator supplies this explicit component;
@@ -1076,7 +1290,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 long identity = Binder.clearCallingIdentity();
                 try {
                     return start(null, new Intent(authIntent), authIntent.getType(), callingPackage,
-                            token, null, -1, new ActivityRecord[1]) == ActivityManager.START_SUCCESS;
+                            launchToken, null, -1, new ActivityRecord[1]) == ActivityManager.START_SUCCESS;
                 } finally {
                     Binder.restoreCallingIdentity(identity);
                     if (previous == null) mVerifiedCreator.remove(); else mVerifiedCreator.set(previous);
@@ -1090,9 +1304,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             return ActivityManager.START_SUCCESS;
         } catch (RuntimeException | Error e) {
             synchronized (this) {
-                mAccountChoosers.remove(token, reservation);
+                mAccountChoosers.remove(reservationKey, reservation);
                 updateIdle();
                 notifyAll();
+            }
+            // The forwarded route was taken from the trampoline: its recipient learns
+            // that no account was chosen (ActivityStarter's RESULT_CANCELED).
+            if (forwarded && recipient != null && targetCode >= 0) {
+                cancelActivityResult(new ActivityResultRoute(recipient, targetWho, targetCode));
             }
             throw e;
         }
@@ -1531,16 +1750,32 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                             : backend.pick(request, ownerPid, session::active);
                     if (!session.active()) return;
                     result = DocumentPicker.select(request, selected, provider, backend);
+                    ActivityRecord recipient;
                     synchronized (ActivityTaskManagerService.this) {
                         if (!session.active()) return;
-                        if (result != null && session.recipient != null) {
-                            List<UriGrants.Grant> prepared = result.prepare(mAm.uriGrants(), provider,
-                                    session.recipient.info.packageName);
-                            // Publish the whole selection, tied to the receiving Activity.
-                            // Every grant participant is rechecked by the F11 foundation.
-                            mAm.uriGrants().publish(session.recipient.token, prepared);
+                        recipient = session.recipient;
+                    }
+                    // Prepare and publish the whole selection before this monitor (lock order:
+                    // mPm, then this). Every grant participant is rechecked by the F11
+                    // foundation; a refusal throws and the selection is abandoned.
+                    PublishedGrants grants = PublishedGrants.NONE;
+                    if (result != null && recipient != null) {
+                        grants = publishUriGrants(result.prepare(mAm.uriGrants(), provider,
+                                recipient.info.packageName), "Document picker URI grants");
+                    }
+                    try {
+                        synchronized (ActivityTaskManagerService.this) {
+                            if (!session.active()) return;
+                            // Tied to the receiving Activity, as its own grants.
+                            if (grants.owner() != null) {
+                                if (session.recipient != recipient || isActivityRetired(recipient)
+                                        || recipient.finishing) return;
+                                mAm.uriGrants().transferOwner(grants.owner(), recipient.token);
+                            }
+                            accepted = true;
                         }
-                        accepted = true;
+                    } finally {
+                        if (!accepted) revokeActivityResultGrants(grants);
                     }
                 } catch (java.io.IOException | RuntimeException | LinkageError failure) {
                     SystemServer.log("document-picker: request failed: " + failure);
@@ -1585,6 +1820,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                         : android.app.Activity.RESULT_OK, result);
         if (resumeCovered) { realStartActivity(session.covered); resume(session.covered); }
         updateTopResumed();
+    }
+
+    /** The auth service that confirms ACTION_CONFIRM_DEVICE_CREDENTIAL (ADR 0091). */
+    void setAuthService(AuthService auth) {
+        mAuth = auth;
     }
 
     /** Lets the server start app processes on demand ({@link #startProcess}). */
@@ -1660,7 +1900,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 if (previous == null) mVerifiedIntentSenderSource.remove();
                 else mVerifiedIntentSenderSource.set(previous);
             }
-        });
+        }, flagsMask, flagsValues);
     }
 
     @Override
@@ -1727,12 +1967,15 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (userId != 0) throw new SecurityException("Only user 0 is available");
         // Validate descriptors before publishing any activity, as AOSP does.
         List<Intent> members = new ArrayList<>(intents.length);
-        for (Intent intent : intents) {
+        List<String> memberTypes = new ArrayList<>(intents.length);
+        for (int index = 0; index < intents.length; index++) {
+            Intent intent = intents[index];
             if (intent == null) continue;
             if (intent.hasFileDescriptors()) {
                 throw new IllegalArgumentException("File descriptors passed in Intent");
             }
             members.add(new Intent(intent));
+            memberTypes.add(resolvedTypes[index]);
         }
         // PendingIntents separately checks the original creator and sender option
         // suppliers before dispatch clears Binder identity. Direct calls check here.
@@ -1741,55 +1984,66 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             checkLaunchTaskOptions(options, mPm,
                     system ? callingPackage : mAm.callers().requirePackage(callingPackage), system);
         }
+        return startActivityBatch(caller, callingPackage, members, memberTypes.toArray(String[]::new),
+                resultTo, resultTo, options == null ? null : new Bundle(options), 0,
+                new ActivityRecord[1], null, null);
+    }
+
+    /** A pending native review suspends only this suffix, never the global launch monitor. */
+    private int startActivityBatch(IApplicationThread caller, String callingPackage,
+            List<Intent> members, String[] resolvedTypes, IBinder initialSource, IBinder nextSource,
+            Bundle options,
+            int first, ActivityRecord[] created, LegacyReviewLaunch prepared, ReviewAdmission admission) {
         Object batchOwner = new Object();
         java.util.LinkedHashSet<Integer> tasks = new java.util.LinkedHashSet<>();
-        IBinder nextSource = resultTo;
         String creator = mVerifiedCreator.get();
         ApkPackage creatorCode = creator == null ? null : mPm.get(creator);
         int sourceUid = creatorCode != null ? creatorCode.uid()
                 : creator != null ? android.os.Process.SYSTEM_UID : Binder.getCallingUid();
         final boolean sharedIdentity = shareIdentity(options);
-        ActivityRecord[] created = new ActivityRecord[1];
+        LegacyReviewLaunch blocked = null;
+        int blockedIndex = -1;
+        int status = ActivityManager.START_SUCCESS;
         synchronized (this) { mStackPublications++; }
         try {
-            // Serialize publication with ordinary starts, without holding the
-            // lifecycle monitor while package resolution/URI checks take locks.
             synchronized (mLaunchLock) {
-                for (int i = 0; i < members.size(); i++) {
+                for (int i = first; i < members.size(); i++) {
                     Intent member = members.get(i);
                     created[0] = null;
                     StackLaunch previous = mStackLaunch.get();
                     mStackLaunch.set(new StackLaunch(member, batchOwner));
                     int result;
                     try {
-                        result = start(caller, member, resolvedTypes[i], callingPackage,
-                                nextSource, null, -1, i == members.size() - 1 ? launchTaskId(options) : -1,
-                                i == members.size() - 1 && sharedIdentity, created);
+                        result = i == first && prepared != null ? prepared.publish.applyAsInt(admission)
+                                : start(caller, member, resolvedTypes[i], callingPackage,
+                                        nextSource, null, -1, i == members.size() - 1 ? launchTaskId(options) : -1,
+                                        i == members.size() - 1 && sharedIdentity, created);
+                    } catch (LegacyReviewLaunch pending) {
+                        blocked = pending;
+                        blockedIndex = i;
+                        break;
                     } finally {
                         if (previous == null) mStackLaunch.remove(); else mStackLaunch.set(previous);
                     }
                     if (created[0] != null) tasks.add(created[0].taskId);
-                    if (result < ActivityManager.START_SUCCESS) return result;
+                    if (result < ActivityManager.START_SUCCESS) { status = result; break; }
                     ActivityRecord activity = created[0];
                     if (activity != null && activity.info.applicationInfo.uid == sourceUid) {
                         nextSource = activity.token;
                     } else {
-                        nextSource = resultTo;
+                        nextSource = initialSource;
                         if (i + 1 < members.size()) members.get(i + 1).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     }
                 }
             }
-            return ActivityManager.START_SUCCESS;
         } finally {
             synchronized (this) {
                 mStackPublications--;
                 for (ActivityRecord record : mActivities) {
                     if (record.batchOwner == batchOwner) {
                         record.batchOwner = null;
-                        // Each member already passed creator/capability admission.
-                        // Accepted task history belongs to its target; a later
-                        // creator update must not erase its uninstantiated parents.
-                        // Target generation checks still run when history is realized.
+                        // A published prefix is already accepted history. A later
+                        // consent or creator change must not erase its records.
                         record.sourceLifetime = null;
                         tasks.add(record.taskId);
                     }
@@ -1797,10 +2051,16 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 }
                 if (!tasks.isEmpty()) notifyTaskStackChangedLocked();
             }
-            // Android may leave a successfully published prefix after a failed
-            // member. Do not destroy old tasks or pretend the batch is atomic.
             for (int task : tasks) realizeTaskHistory(task);
         }
+        if (blocked == null) return status;
+        final LegacyReviewLaunch pending = blocked;
+        final int resumeAt = blockedIndex;
+        final IBinder resumeSource = nextSource;
+        return showLegacyReview(pending, accepted -> withVerifiedCreator(pending.creator,
+                pending.current, null, () -> startActivityBatch(null, callingPackage, members,
+                        resolvedTypes, initialSource, resumeSource, options, resumeAt, created,
+                        pending, accepted)));
     }
 
     /** Scoped only to this exact member Intent: reentrant starts cannot inherit the batch. */
@@ -1824,7 +2084,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             String resultWho, int requestCode, int flags, ProfilerInfo profilerInfo,
             Bundle options, int userId) {
         ActivityRecord[] started = new ActivityRecord[1];
-        int code = start(caller, intent, resolvedType, callingPackage, resultTo,
+        int code = startAwaitingReview(caller, intent, resolvedType, callingPackage, resultTo,
                 resultWho, requestCode, launchTaskId(options), shareIdentity(options), started);
         return waitForStarted(code, started[0]);
     }
@@ -1859,8 +2119,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (intent == null) throw new IllegalArgumentException("Missing launch intent");
         ActivityRecord[] started = new ActivityRecord[1];
         String creator = mVerifiedCreator.get();
-        int code = start(null, new Intent(intent), intent.getType(), creator == null ? "com.gesher.launcher" : creator,
-                null, null, 0, -1, started);
+        int code = startAwaitingReview(null, new Intent(intent), intent.getType(),
+                creator == null ? "com.gesher.launcher" : creator, null, null, 0, -1, false, started);
         ActivityRecord record = started[0];
         WaitResult result = waitForStarted(code, record);
         ProcessExitStatus.Generation generation;
@@ -1965,18 +2225,49 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     @Override
     public boolean removeTask(int taskId) {
         List<ActivityRecord> toFinish = new ArrayList<>();
+        Intent removedBase;
         synchronized (this) {
             for (ActivityRecord r : mActivities) {
                 if (r.taskId == taskId && !r.finishing) toFinish.add(r);
             }
+            removedBase = removedTaskBaseLocked(taskId);
         }
         if (toFinish.isEmpty()) return false;
         SystemServer.log("removing task " + taskId);
         java.util.Collections.reverse(toFinish);
         // Retire the complete history before a fast pause callback can expose
         // and instantiate a parent from the task being removed.
-        return finishTogether(toFinish.get(0), toFinish, "remove-task",
+        boolean removed = finishTogether(toFinish.get(0), toFinish, "remove-task",
                 android.app.Activity.RESULT_CANCELED, null);
+        if (removed) cleanUpServicesForRemovedTask(removedBase);
+        return removed;
+    }
+
+    /**
+     * Guarded by this. The base intent, with its component, that a removed task's started
+     * services get in onTaskRemoved; null when the task has no record.
+     */
+    private Intent removedTaskBaseLocked(int taskId) {
+        AppTaskRecord task = mAppTasks.get(taskId);
+        if (task == null || task.baseComponent == null) return null;
+        Intent base = new Intent(task.baseIntent);
+        base.setComponent(task.baseComponent);
+        return base;
+    }
+
+    /**
+     * ActivityTaskSupervisor.cleanUpRemovedTask: after a task is removed (not when its
+     * last Activity merely finishes), the package's started services are stopped
+     * (stopWithTask) or told (onTaskRemoved). Without this a media service kept playing
+     * after the window's X, until its process was ended from Task Manager (#798).
+     */
+    private void cleanUpServicesForRemovedTask(Intent base) {
+        ActivityManagerService am = mAm;
+        if (base == null || am == null) return;
+        mRemovedTaskServices.execute(() -> {
+            try { am.cleanUpServicesForRemovedTask(base); }
+            catch (RuntimeException e) { SystemServer.log("removed-task service cleanup failed: " + e); }
+        });
     }
 
     /** Metadata retained for a task, rather than whichever activity happens to be at its base. */
@@ -1986,6 +2277,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         final WindowContainerToken token;
         Intent baseIntent;
         ComponentName baseComponent;
+        String affinity;
         IBinder handle;
         long lastActiveTime;
 
@@ -2004,6 +2296,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 baseIntent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             }
             baseComponent = root.component();
+            affinity = root.info.taskAffinity;
+        }
+
+        boolean matchesAffinity(int uid, String candidate) {
+            return owner.uid() == uid && candidate.equals(affinity);
         }
 
         boolean available(PackageManagerService packages) {
@@ -2171,12 +2468,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         @Override public ActivityManager.RecentTaskInfo getTaskInfo() {
             boolean system = checkCaller();
             synchronized (ActivityTaskManagerService.this) {
-                if (mAppTasks.get(mTask.id) != mTask || !mTask.available(mPm)) return null;
+                if (mAppTasks.get(mTask.id) != mTask || !mTask.available(mPm))
+                    throw new IllegalArgumentException("Unable to find task ID " + mTask.id);
                 TaskActivities members = new TaskActivities();
                 for (ActivityRecord activity : mActivities) {
                     if (activity.taskId == mTask.id && isLiveTaskActivity(activity)) members.add(activity);
                 }
-                return members.top == null ? null : recentTaskInfoLocked(mTask, members, false, system);
+                if (members.top == null) throw new IllegalArgumentException("Unable to find task ID " + mTask.id);
+                return recentTaskInfoLocked(mTask, members, false, system);
             }
         }
 
@@ -2209,20 +2508,24 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             checkCaller();
             synchronized (mLaunchLock) {
                 List<ActivityRecord> selected = new ArrayList<>();
+                Intent removedBase;
                 synchronized (ActivityTaskManagerService.this) {
                     requireLiveTaskLocked();
                     if (userMinimized()) return false;
                     for (ActivityRecord activity : mActivities) {
                         if (activity.taskId == mTask.id && !activity.finishing) selected.add(activity);
                     }
+                    removedBase = removedTaskBaseLocked(mTask.id);
                 }
                 if (selected.isEmpty()) return false;
                 java.util.Collections.reverse(selected);
                 // Recheck at the same lifecycle decision that marks every selected
                 // Activity finishing. A minimize during result preparation wins.
-                return finishTogether(selected.get(0), selected, "app-window-close",
+                boolean closed = finishTogether(selected.get(0), selected, "app-window-close",
                         android.app.Activity.RESULT_CANCELED, null,
                         () -> hasAppTaskLocked(mTask) && !userMinimized());
+                if (closed) cleanUpServicesForRemovedTask(removedBase);
+                return closed;
             }
         }
 
@@ -2515,9 +2818,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (recipient != null) {
             // A finishing trampoline may already have queued its result. Preserve
             // results from other children, even with identical who/request codes.
-            recipient.pendingResults.removeIf(result -> result instanceof PendingActivityResult pending
-                    && pending.source == source && result.mRequestCode == source.requestCode
-                    && java.util.Objects.equals(result.mResultWho, source.resultWho));
+            final ActivityRecord target = recipient;
+            target.pendingResults.removeIf(result -> {
+                if (!(result instanceof PendingActivityResult pending) || pending.source != source
+                        || result.mRequestCode != source.requestCode
+                        || !java.util.Objects.equals(result.mResultWho, source.resultWho)) return false;
+                target.callerState.remove(result.mCallerToken);  // never delivered
+                return true;
+            });
         }
         return route;
     }
@@ -2727,8 +3035,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     }
 
     /**
-     * Native system UI that covers the app as an activity would (Bluetooth consent, the
-     * print dialog) and keeps a headless device alive.
+     * Native system UI that covers the app as an activity would (Bluetooth consent, credential
+     * confirmation, or the print dialog) and keeps a headless device alive.
      */
     private final class NativeUiActivity {
         final ActivityRecord covered;
@@ -2831,7 +3139,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         // Validate before consuming a forwarded result route or scheduling host work.
         requests.validate(action, pkg, captured);
         return requestNativeConsent(intent, callingProcess, internalCreator, delegated, publication,
-                resultToToken, resultWho, requestCode, (ownerPid, lifetime, beforeWork, completion) ->
+                resultToToken, resultWho, requestCode, false, (owner, lifetime, beforeWork, completion) ->
                         requests.request(action, pkg, captured, lifetime, beforeWork, completion));
     }
 
@@ -2847,11 +3155,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         }
         final Intent launch = new Intent(intent);
         return requestNativeConsent(launch, callingProcess, internalCreator, delegated, publication,
-                resultToToken, resultWho, requestCode, (ownerPid, lifetime, beforeWork, completion) -> {
+                resultToToken, resultWho, requestCode, false, (owner, lifetime, beforeWork, completion) -> {
                     java.util.function.BooleanSupplier current = () -> lifetime.getAsBoolean()
                             && (captured == null || mPm.get(pkg) == captured
                                 && !mPm.isRemovalPending(pkg) && captured.matchesEnabledApplication(0));
-                    mDialRequests.request(launch, pkg, ownerPid, current,
+                    mDialRequests.request(launch, pkg, owner == null ? 0 : owner.pid, current,
                             () -> canDelegateExternalUrl(launch, resolvedType), beforeWork,
                             opened -> {
                                 SystemServer.log("startActivity: Windows dial request "
@@ -2862,16 +3170,70 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 });
     }
 
+    private int confirmDeviceCredential(Intent intent, String verifiedCaller,
+            ProcessRecord callingProcess, boolean internalCreator,
+            java.util.function.BooleanSupplier delegated,
+            java.util.function.BooleanSupplier publication,
+            IBinder resultToToken, String resultWho, int requestCode) {
+        final AuthService auth = mAuth;
+        final Intent confirmationIntent = new Intent(intent);
+        return requestNativeConsent(intent, callingProcess, internalCreator, delegated, publication,
+                resultToToken, resultWho, requestCode, true, (owner, lifetime, beforeWork, completion) -> {
+                    if (owner == null || !lifetime.getAsBoolean()) {
+                        completion.accept(android.app.Activity.RESULT_CANCELED);
+                        return;
+                    }
+                    final String pkg = owner.packageName != null ? owner.packageName : verifiedCaller;
+                    Thread worker = new Thread(() -> {
+                        long identity = Binder.clearCallingIdentity();
+                        try {
+                            beforeWork.run();
+                            if (!lifetime.getAsBoolean()) {
+                                completion.accept(android.app.Activity.RESULT_CANCELED);
+                                return;
+                            }
+                            final java.util.concurrent.atomic.AtomicBoolean done =
+                                    new java.util.concurrent.atomic.AtomicBoolean();
+                            AuthService.Confirmation confirmation = ConfirmCredential.request(auth,
+                                    confirmationIntent, owner.uid, owner.pid, pkg, result -> {
+                                        if (done.compareAndSet(false, true)) completion.accept(result);
+                                    });
+                            while (confirmation != null && !done.get()) {
+                                if (!lifetime.getAsBoolean()) {
+                                    confirmation.cancel();
+                                    break;
+                                }
+                                try {
+                                    Thread.sleep(250);
+                                } catch (InterruptedException interrupted) {
+                                    confirmation.cancel();
+                                    Thread.currentThread().interrupt();
+                                    break;
+                                }
+                            }
+                        } catch (RuntimeException | LinkageError failure) {
+                            SystemServer.log("confirm-credential: request failed: " + failure);
+                            completion.accept(android.app.Activity.RESULT_CANCELED);
+                        } finally {
+                            Binder.restoreCallingIdentity(identity);
+                        }
+                    }, "confirm-credential");
+                    worker.setDaemon(true);
+                    worker.start();
+                });
+    }
+
     @FunctionalInterface
     private interface NativeConsentRequest {
-        void enqueue(int ownerPid, java.util.function.BooleanSupplier lifetime,
+        void enqueue(ProcessRecord owner, java.util.function.BooleanSupplier lifetime,
                 Runnable beforeWork, java.util.function.IntConsumer completion);
     }
 
     private int requestNativeConsent(Intent intent, ProcessRecord callingProcess,
             boolean internalCreator, java.util.function.BooleanSupplier delegated,
             java.util.function.BooleanSupplier publication,
-            IBinder resultToToken, String resultWho, int requestCode, NativeConsentRequest request) {
+            IBinder resultToToken, String resultWho, int requestCode, boolean callerOwned,
+            NativeConsentRequest request) {
         final ActivityRecord source, recipient;
         final ProcessRecord sourceProcess, expectedProcess;
         final String targetWho;
@@ -2922,9 +3284,18 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         // After a result is forwarded/detached (or none was requested), the system UI
         // owns its work. A trampoline may finish or die without canceling that request.
         final boolean detached = forwarded || cancelResult || source == null || requestCode < 0;
+        final ProcessRecord consentOwner = sourceProcess != null ? sourceProcess : callingProcess;
         java.util.function.BooleanSupplier lifetime = () -> {
             synchronized (ActivityTaskManagerService.this) {
-                return (delegated == null || delegated.getAsBoolean())
+                return (!callerOwned || (consentOwner != null
+                            && !consentOwner.exiting && !consentOwner.dead && !consentOwner.pidSuperseded
+                            && processByPid(consentOwner.pid) == consentOwner
+                            && (consentOwner.enabledProcessLifetime == null
+                                || consentOwner.enabledProcessLifetime.getAsBoolean())
+                            && (source == null || source.app == consentOwner && !source.finishing
+                                && source.state != State.DESTROYED && mActivities.contains(source)
+                                && activityEnabled(source))))
+                        && (delegated == null || delegated.getAsBoolean())
                         && (detached || internalCreator || callingProcess == null
                             || !callingProcess.exiting && !callingProcess.dead && !callingProcess.pidSuperseded
                                 && processByPid(callingProcess.pid) == callingProcess
@@ -2952,8 +3323,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             updateTopResumed();
             // A detached request may outlive its source process. Do not attach its
             // later dialog to a recycled PID's window; Gesher owns that dialog.
-            int ownerPid = !detached && sourceProcess != null ? sourceProcess.pid : 0;
-            request.enqueue(ownerPid, lifetime, activity::awaitPause, completion);
+            ProcessRecord owner = callerOwned ? consentOwner : (detached ? null : sourceProcess);
+            request.enqueue(owner, lifetime, activity::awaitPause, completion);
         } catch (SecurityException revoked) {
             // Permission may be revoked after admission consumed a forwarded route.
             // That accepted launch must finish with cancellation, not lose its result.
@@ -2994,27 +3365,157 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     private int start(IApplicationThread caller, Intent intent, String resolvedType,
             String callingPackage, IBinder resultToToken, String resultWho, int requestCode,
             int launchTaskId, boolean shareIdentity, ActivityRecord[] started, AppTaskRecord requiredTask) {
-        if (IntentChooser.handles(intent)) {
+        if (requiredTask != null) {
             synchronized (this) {
-                if (requiredTask != null && !hasAppTaskLocked(requiredTask)) {
+                if (!hasAppTaskLocked(requiredTask)) {
                     throw new IllegalArgumentException("Unable to find task ID " + launchTaskId);
                 }
             }
-            // MIME resolution can call a provider. Keep it outside mLaunchLock;
-            // the chooser and eventual target retain this exact task generation.
+        }
+        try {
             return startSerialized(caller, intent, resolvedType, callingPackage, resultToToken,
                     resultWho, requestCode, launchTaskId, shareIdentity, started, requiredTask);
+        } catch (LegacyReviewLaunch review) {
+            StackLaunch stack = mStackLaunch.get();
+            // A stack defers its remaining suffix as a unit after releasing mLaunchLock.
+            if (stack != null && stack.intent == intent) throw review;
+            return showLegacyReview(review, review.publish);
         }
-        synchronized (mLaunchLock) {
-            if (requiredTask != null) {
-                synchronized (this) {
-                    if (!hasAppTaskLocked(requiredTask)) {
-                        throw new IllegalArgumentException("Unable to find task ID " + launchTaskId);
+    }
+
+    /** Result ownership is detached when the system accepts its review activity. */
+    private record ReviewAdmission(ActivityResultRoute route) {}
+
+    /** Only the explicit waiting APIs retain their wait/launch-receipt contract across consent. */
+    private int startAwaitingReview(IApplicationThread caller, Intent intent, String resolvedType,
+            String callingPackage, IBinder resultToToken, String resultWho, int requestCode,
+            int launchTaskId, boolean shareIdentity, ActivityRecord[] started) {
+        try {
+            return startSerialized(caller, intent, resolvedType, callingPackage, resultToToken,
+                    resultWho, requestCode, launchTaskId, shareIdentity, started, null);
+        } catch (LegacyReviewLaunch review) {
+            int admitted = showLegacyReview(review, review.publish);
+            if (!ActivityManager.isStartResultSuccessful(admitted)) return admitted;
+            try {
+                // No launch/lifecycle monitor is held here. Ordinary startActivity
+                // and startActivities never enter this explicitly waiting path.
+                return review.completed.get();
+            } catch (InterruptedException interrupted) {
+                review.abandoned = true;
+                Thread.currentThread().interrupt();
+                return ActivityManager.START_CANCELED;
+            } catch (java.util.concurrent.ExecutionException unavailable) {
+                return ActivityManager.START_CANCELED;
+            }
+        }
+    }
+
+    /** Internal continuation only; never crosses Binder or represents caller-provided authority. */
+    private static final class LegacyReviewLaunch extends RuntimeException {
+        final ApkPackage target;
+        final String creator;
+        final Intent intent;
+        final IBinder sourceToken;
+        final String resultWho;
+        final int requestCode;
+        final ProcessRecord process;
+        final boolean internalCreator;
+        final java.util.function.BooleanSupplier publication, admit, current;
+        final java.util.function.ToIntFunction<ReviewAdmission> publish;
+        final Runnable accountCompletion;
+        final ProcessRecord senderSource;
+        final java.util.concurrent.CompletableFuture<Integer> completed = new java.util.concurrent.CompletableFuture<>();
+        volatile boolean abandoned;
+
+        LegacyReviewLaunch(ApkPackage target, String creator, Intent intent, IBinder sourceToken,
+                String resultWho, int requestCode, ProcessRecord process, boolean internalCreator,
+                java.util.function.BooleanSupplier publication, java.util.function.BooleanSupplier admit,
+                java.util.function.BooleanSupplier current,
+                java.util.function.ToIntFunction<ReviewAdmission> publish, Runnable accountCompletion,
+                ProcessRecord senderSource) {
+            super(null, null, false, false);
+            this.target = target; this.creator = creator; this.intent = intent;
+            this.sourceToken = sourceToken; this.resultWho = resultWho; this.requestCode = requestCode;
+            this.process = process; this.internalCreator = internalCreator;
+            this.publication = publication; this.admit = admit; this.current = current;
+            this.publish = publish; this.accountCompletion = accountCompletion; this.senderSource = senderSource;
+        }
+    }
+
+    private int showLegacyReview(LegacyReviewLaunch review,
+            java.util.function.ToIntFunction<ReviewAdmission> continuation) {
+        final NativeUiActivity activity;
+        final ReviewAdmission admission;
+        synchronized (this) {
+            if (!review.admit.getAsBoolean() || mPm.get(review.target.packageName) != review.target
+                    || mPm.isRemovalPending(review.target.packageName) || mNativeUiActivities.size() >= 16) {
+                return ActivityManager.START_CANCELED;
+            }
+            ActivityRecord source = review.sourceToken == null ? null : forToken(review.sourceToken);
+            if (review.sourceToken != null && (source == null
+                    || source.finishing || isActivityRetired(source)
+                    || (review.internalCreator
+                        ? review.publication != null && !review.publication.getAsBoolean()
+                        : source.app == null || source.app != review.process))) {
+                throw new SecurityException("Permission review requires its live caller activity");
+            }
+            boolean forward = source != null
+                    && (review.intent.getFlags() & Intent.FLAG_ACTIVITY_FORWARD_RESULT) != 0;
+            if (forward && review.requestCode >= 0) return ActivityManager.START_FORWARD_AND_REQUEST_CONFLICT;
+            ActivityResultRoute route = forward ? takeForwardResultLocked(source)
+                    : new ActivityResultRoute(review.requestCode >= 0 ? source : null,
+                            review.resultWho, review.requestCode);
+            admission = new ReviewAdmission(route);
+            activity = new NativeUiActivity(source);
+        }
+        try {
+            activity.pauseCovered((review.intent.getFlags() & Intent.FLAG_ACTIVITY_NO_USER_ACTION) == 0);
+            updateTopResumed();
+            mPermissionRequests.reviewPermissions(review.target).whenComplete((confirmed, failure) -> {
+                long identity = Binder.clearCallingIdentity();
+                Runnable previousCompletion = mAccountCompletion.get();
+                ProcessRecord previousSource = mVerifiedIntentSenderSource.get();
+                if (review.accountCompletion == null) mAccountCompletion.remove();
+                else mAccountCompletion.set(review.accountCompletion);
+                if (review.senderSource == null) mVerifiedIntentSenderSource.remove();
+                else mVerifiedIntentSenderSource.set(review.senderSource);
+                int result = ActivityManager.START_CANCELED;
+                try {
+                    if (!review.abandoned && failure == null && Boolean.TRUE.equals(confirmed)
+                            && review.current.getAsBoolean()
+                            && mPm.get(review.target.packageName) == review.target
+                            && !mPm.isRemovalPending(review.target.packageName)
+                            && !mPm.permissions().isReviewRequired(review.target)) {
+                        result = continuation.applyAsInt(admission);
+                    }
+                } catch (RuntimeException | LinkageError unavailable) {
+                    SystemServer.log("permission review launch failed: " + unavailable.getClass().getSimpleName());
+                } finally {
+                    final boolean accepted = ActivityManager.isStartResultSuccessful(result);
+                    try { activity.finish(() -> {
+                        if (!accepted) {
+                            cancelActivityResult(admission.route);
+                            if (review.accountCompletion != null) review.accountCompletion.run();
+                        }
+                    }); }
+                    finally {
+                        if (previousCompletion == null) mAccountCompletion.remove();
+                        else mAccountCompletion.set(previousCompletion);
+                        if (previousSource == null) mVerifiedIntentSenderSource.remove();
+                        else mVerifiedIntentSenderSource.set(previousSource);
+                        Binder.restoreCallingIdentity(identity);
+                        review.completed.complete(result);
                     }
                 }
-            }
-            return startSerialized(caller, intent, resolvedType, callingPackage, resultToToken,
-                    resultWho, requestCode, launchTaskId, shareIdentity, started, requiredTask);
+            });
+            return ActivityManager.START_SUCCESS;
+        } catch (RuntimeException | Error failure) {
+            activity.finish(() -> {
+                cancelActivityResult(admission.route);
+                if (review.accountCompletion != null) review.accountCompletion.run();
+            });
+            review.completed.complete(ActivityManager.START_CANCELED);
+            throw failure;
         }
     }
 
@@ -3090,6 +3591,15 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (AccountChooser.handles(intent)) {
             return chooseAccount(caller, callingPackage, intent, resultToToken, resultWho, requestCode);
         }
+        if (AppLinkDomains.resolvesAsAppLink(intent) && appLinkChoices(intent, resolvedType) > 1) {
+            // Several approved apps, or several browsers and no default one: the user
+            // chooses, as Android's resolver asks; iteration order never decides.
+            Intent chooser = Intent.createChooser(intent, null)
+                    .addFlags(intent.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK);
+            return chooseIntent(chooser, verifiedCaller, originalProcess, internalCreator,
+                    delegated, publication, resultToToken, resultWho, requestCode,
+                    launchTaskId, shareIdentity, started, requiredTask);
+        }
         if (IntentChooser.handles(intent)) {
             return chooseIntent(intent, verifiedCaller, originalProcess, internalCreator,
                     delegated, publication, resultToToken, resultWho, requestCode,
@@ -3110,6 +3620,12 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             // package's paths by pretending those are its own initial launch.
             throw new SecurityException("Initial launch does not match the attached process package");
         }
+        if (info != null && PackageInstallerService.INSTALL_START.getPackageName().equals(info.packageName)
+                && PackageInstallerService.INSTALL_START.getClassName().equals(info.name)) {
+            return startInstallRequest(caller, intent, resolvedType, callingPackage, verifiedCaller,
+                    internalCreator, originalCallerCode, delegated, originalProcess, originalPid,
+                    originalUid, resultToToken, resultWho, requestCode);
+        }
         if (info == null) {
             boolean bluetoothRequest = BluetoothRequests.handles(intent, resolvedType);
             boolean dialRequest = DialRequests.handles(intent) && canDelegateExternalUrl(intent, resolvedType);
@@ -3120,33 +3636,22 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 // A verified PendingIntent creator already carries its own authority.
                 if (!internalCreator && originalPid == android.os.Process.myPid()
                         && originalUid >= android.os.Process.FIRST_APPLICATION_UID) {
-                    synchronized (this) {
-                        ApkPackage owner = originalProcess == null ? null : originalProcess.packageCode;
-                        if (originalProcess == null || originalProcess.inProcessActivityState == null
-                                || !originalProcess.ready || processByPid(originalPid) != originalProcess
-                                || originalProcess.uid != originalUid || owner == null
-                                || owner.uid() != originalUid || mPm.get(owner.packageName) != owner
-                                || mPm.isRemovalPending(owner.packageName)
-                                || !owner.matchesEnabledApplication(0)
-                                || originalProcess.enabledProcessLifetime != null
-                                    && !originalProcess.enabledProcessLifetime.getAsBoolean()
-                                || caller == null || originalProcess.thread == null
-                                || !originalProcess.thread.asBinder().equals(caller.asBinder())) {
-                            throw new SecurityException("Native consent request requires its live standalone admission");
-                        }
-                        ApkPackage claimed = mPm.get(callingPackage);
-                        if (!owner.packageName.equals(callingPackage)
-                                && (claimed == null || claimed.uid() != owner.uid())) {
-                            throw new SecurityException("Native consent caller cannot act for another package");
-                        }
-                        verifiedCaller = owner.packageName;
-                    }
+                    verifiedCaller = inProcessCaller(caller, callingPackage, originalProcess,
+                            originalPid, originalUid).packageName;
                 }
                 return bluetoothRequest
                         ? requestBluetoothState(intent, verifiedCaller, originalProcess,
                                 internalCreator, delegated, publication, resultToToken, resultWho, requestCode)
                         : requestDial(intent, resolvedType, verifiedCaller, originalProcess,
                                 internalCreator, delegated, publication, resultToToken, resultWho, requestCode);
+            }
+            if (requiredTask == null && mAuth != null
+                    && ConfirmCredential.handles(intent, resolvedType)) {
+                // Settings' ConfirmDeviceCredentialActivity on Android; here Windows Hello's
+                // prompt over the caller. A caller without a live app process has no
+                // window to own the prompt: its request ends as canceled.
+                return confirmDeviceCredential(intent, verifiedCaller, originalProcess,
+                        internalCreator, delegated, publication, resultToToken, resultWho, requestCode);
             }
             if (requiredTask == null && PrintManagerService.handles(intent)) {
                 return startPrintDialog(verifiedCaller, intent, resultToToken);
@@ -3388,23 +3893,69 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 componentCallerUid, info.applicationInfo.uid, info.exported) != PackageManager.PERMISSION_GRANTED) {
             throw new SecurityException(info.exported ? "Activity permission denied" : "Activity is not exported");
         }
+        final String admittedCaller = verifiedCaller;
+        final ActivityRecord[] result = started;
+        final Runnable accountCompletion = mAccountCompletion.get();
+        boolean needsReview = targetCode != null && mPm.permissions().isReviewRequired(targetCode);
+        StackLaunch stack = mStackLaunch.get();
+        // Binder normally supplies a parcel copy, but standalone callers share this
+        // VM. A deferred request must not retain their mutable Intent. Batch members
+        // already have private snapshots and keep their exact publication marker.
+        final Intent admittedIntent = needsReview && (stack == null || stack.intent != intent)
+                ? new Intent(intent) : intent;
+        java.util.function.ToIntFunction<ReviewAdmission> publish = admission -> publishActivityStart(caller, admittedIntent,
+                callingPackage, resultToToken, resultWho, requestCode, launchTaskId, shareIdentity,
+                result, requiredTask, originalPid, originalUid, originalProcess, internalCreator,
+                originalCallerCode, delegated, publication, legacyBootstrap, admittedCaller,
+                info, targetCode, accountCompletion, admission);
+        if (needsReview) {
+            java.util.function.BooleanSupplier current = () ->
+                    (admittedCaller == null || internalCreator && "android".equals(admittedCaller)
+                        && originalCallerCode == null || originalCallerCode != null
+                        && mPm.get(admittedCaller) == originalCallerCode
+                        && !mPm.isRemovalPending(admittedCaller)
+                        && originalCallerCode.matchesEnabledApplication(0))
+                    && (delegated == null || delegated.getAsBoolean())
+                    && (!legacyBootstrap
+                        || legacyBootstrapProcess(originalProcess, caller, originalPid, originalUid));
+            java.util.function.BooleanSupplier admit = () -> current.getAsBoolean()
+                    && (publication == null || publication.getAsBoolean())
+                    && (internalCreator || admittedCaller == null || originalProcess != null
+                        && callerProcess(originalPid) == originalProcess && !originalProcess.exiting);
+            throw new LegacyReviewLaunch(targetCode, admittedCaller == null ? "android" : admittedCaller,
+                    admittedIntent, resultToToken, resultWho, requestCode, originalProcess, internalCreator,
+                    publication, admit, current, publish, accountCompletion, mVerifiedIntentSenderSource.get());
+        }
+        return publish.applyAsInt(null);
+    }
+
+    /** Publish an already authenticated launch after any host consent, retaining its exact origins. */
+    private int publishActivityStart(IApplicationThread caller, Intent intent, String callingPackage,
+            IBinder resultToToken, String resultWho, int requestCode, int launchTaskId,
+            boolean shareIdentity, ActivityRecord[] started, AppTaskRecord requiredTask,
+            int originalPid, int originalUid, ProcessRecord originalProcess, boolean internalCreator,
+            ApkPackage originalCallerCode, java.util.function.BooleanSupplier delegated,
+            java.util.function.BooleanSupplier publication, boolean legacyBootstrap, String verifiedCaller,
+            ActivityInfo info, ApkPackage targetCode, Runnable accountCompletion, ReviewAdmission review) {
+        synchronized (mLaunchLock) {
         final String attributedCaller = verifiedCaller;
         final boolean systemCreator = internalCreator && "android".equals(attributedCaller)
                 && originalCallerCode == null;
         final java.util.function.BooleanSupplier sourceLifetime = () ->
                 (attributedCaller == null || systemCreator || originalCallerCode != null
-                    && mPm.get(attributedCaller) == originalCallerCode && !mPm.isRemovalPending(attributedCaller))
+                    && mPm.get(attributedCaller) == originalCallerCode && !mPm.isRemovalPending(attributedCaller)
+                    && originalCallerCode.matchesEnabledApplication(0))
                 && (delegated == null || delegated.getAsBoolean());
         // A normal app must still be the authenticated process when its request is
         // accepted. Once accepted, its exit does not cancel a queued target launch;
         // the retained lifetime is the package/delegated capability generation.
         final java.util.function.BooleanSupplier sourceCurrent = () ->
                 sourceLifetime.getAsBoolean()
-                && (attributedCaller == null || internalCreator || originalProcess != null
+                && (review != null || attributedCaller == null || internalCreator || originalProcess != null
                     && callerProcess(originalPid) == originalProcess && !originalProcess.exiting)
                 && (!legacyBootstrap
                     || legacyBootstrapProcess(originalProcess, caller, originalPid, originalUid))
-                && (publication == null || publication.getAsBoolean());
+                && (review != null || publication == null || publication.getAsBoolean());
         Intent launch = new Intent(intent);
         launch.setComponent(new ComponentName(info.packageName, info.name));
         final ActivityCallerState.Origin callerOrigin;
@@ -3414,28 +3965,47 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             if (mAm == null) throw new IllegalStateException("Activity caller permission service unavailable");
             callerOrigin = attributedCaller == null || systemCreator
                     ? new ActivityCallerState.Origin(null, systemCreator ? android.os.Process.SYSTEM_UID
-                            : Binder.getCallingUid(), systemCreator ? "android" : null, true, shareIdentity)
+                            : originalUid, systemCreator ? "android" : null, true, shareIdentity)
                     : new ActivityCallerState.Origin(originalCallerCode, originalCallerCode.uid(),
                             attributedCaller, false, shareIdentity);
             callerSnapshot = ActivityCallerState.capture(callerOrigin, launch, mAm.uriGrants());
+            // ActivityStarter.Request.resolveActivity: the target's declared caller access to
+            // the Intent's content URIs is checked with its URI grants, before any state changes.
+            mAm.uriGrants().enforceRequiredContentUriPermission(callerOrigin.system ? null : callerOrigin.code,
+                    info.requireContentUriPermissionFromCaller, launch);
         }
         final List<UriGrants.Grant> preparedGrants = mAm.uriGrants().prepareIntent(
                 callerOrigin.uid, info.packageName, launch);
-        int callingPid = Binder.getCallingPid();
-        ActivityRecord source = resultToToken != null ? forToken(resultToToken) : null;
+        int callingPid = originalPid;
+        ActivityRecord source;
+        synchronized (this) {
+            source = resultToToken != null ? forToken(resultToToken) : null;
+            // A forwarding trampoline commonly finishes as soon as its start is
+            // accepted. Its detached result route still owns the original task;
+            // losing that token must not force NEW_TASK and cancel the real owner.
+            if (review != null && (source == null || source.finishing || isActivityRetired(source))
+                    && review.route.recipient != null && !review.route.recipient.finishing
+                    && !isActivityRetired(review.route.recipient)) {
+                source = review.route.recipient;
+            }
+        }
+        ActivityRecord resultRecipient = review == null ? source : review.route.recipient;
+        String effectiveResultWho = review == null ? resultWho : review.route.who;
+        int effectiveRequestCode = review == null ? requestCode : review.route.requestCode;
         StackLaunch stack = mStackLaunch.get();
         boolean publishHistory = stack != null && stack.intent == intent;
         boolean inAppTask = requiredTask != null;
         // Single launches and batches share Android's task/manifest semantics;
         // only a batch defers the creation of its activity history.
         int launchFlags = taskLaunchFlags(info, intent, source, inAppTask,
-                requestCode >= 0 && source != null);
+                effectiveRequestCode >= 0 && resultRecipient != null);
         launch.setFlags(launchFlags);
         // Whether it leaves the activity below it visible (its theme), read before the lock.
         boolean translucent = ActivityTheme.isTranslucentOrFloating(info);
         ActivityRecord r = null;
         ActivityRecord deliverTo = null;
         ActivityRecord reusedTaskTop = null;
+        ActivityRecord resetTaskRoot = null;
         List<ActivityRecord> clearTop = new ArrayList<>();
         ActivityRecord pause = null;
         ProcessRecord bind = null;
@@ -3447,202 +4017,237 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         List<ActivityRecord> reconfigure = new ArrayList<>();
         Runnable beforePublication = mBeforeActivityPublication;
         if (beforePublication != null) beforePublication.run();
-        synchronized (this) {
-            if (requiredTask != null && !hasAppTaskLocked(requiredTask)) {
-                return ActivityManager.START_CANCELED;
-            }
-            if (targetCode == null || mPm.get(info.packageName) != targetCode
-                    || mPm.isRemovalPending(info.packageName) || !sourceCurrent.getAsBoolean()
-                    || info.applicationInfo == null || !java.util.Objects.equals(info.applicationInfo.sourceDir, targetCode.apkPath)) {
-                return ActivityManager.START_CANCELED;
-            }
-            if (attributedCaller != null && !internalCreator && (originalProcess == null
-                    || callerProcess(originalPid) != originalProcess || originalProcess.exiting)) {
-                throw new SecurityException("Activity caller retired before publication");
-            }
-            // ActivityStarter.computeLaunchingTaskFlags rejects singleTask and
-            // singleInstance in a nonempty explicit task, including a matching root.
-            if (inAppTask && (info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK
-                    || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE)) {
-                throw new IllegalArgumentException("Cannot launch singleTask/singleInstance into nonempty task "
-                        + requiredTask.id);
-            }
-            if (legacyBootstrap && (processFor(info.packageName,
-                    componentProcess(info.packageName, info.processName)) != null
-                    || starting(info.packageName, componentProcess(info.packageName, info.processName)))) {
-                return ActivityManager.START_CANCELED;
-            }
-            // startActivityIntentSender authenticated this result activity before
-            // clearing Binder identity. Creator authority still controls the target;
-            // window visibility follows the live recipient that requested its UI.
-            boolean delegatedResult = internalCreator && source != null && source.app != null;
-            sourceWindowMode = publishHistory && source != null && source.batchOwner == stack.owner
-                    ? source.inheritedWindowMode : sourceWindowMode(delegatedResult ? source.app.thread : caller,
-                    delegatedResult ? source.info.packageName : callingPackage, source,
-                    delegatedResult ? source.app.pid : callingPid,
-                    resultToToken == null, info.packageName,
-                    componentProcess(info.packageName, info.processName));
-            int taskId = findLaunchTaskId(info, launch, source, launchTaskId);
-            ActivityRecord top = topOf(taskId);
-            boolean clearTask = (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
-                    && (launchFlags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0;
-            if (clearTask) {
-                for (int i = mActivities.size() - 1; i >= 0; i--) {
-                    ActivityRecord activity = mActivities.get(i);
-                    if (activity.taskId == taskId && !activity.finishing) clearTop.add(activity);
+        // The intent's URI grants are published before this monitor (lock order: mPm, then
+        // this) under their own owner; the record that receives the intent keeps the owner,
+        // and a start that delivers it to no record revokes it.
+        final StartGrants startGrants = publishStartGrants(preparedGrants);
+        boolean startGrantsKept = false;
+        try {
+            synchronized (this) {
+                if (requiredTask != null && !hasAppTaskLocked(requiredTask)) {
+                    return ActivityManager.START_CANCELED;
                 }
-                top = null;
-            }
-            boolean documentIntoExisting = (launchFlags & Intent.FLAG_ACTIVITY_NEW_DOCUMENT) != 0
-                    && (launchFlags & Intent.FLAG_ACTIVITY_MULTIPLE_TASK) == 0;
-            boolean singleTop = mAccountCompletion.get() == null
-                    && (info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP
-                    || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK
-                    || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
-                    || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK
-                    || documentIntoExisting
-                    || (launchFlags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0);
-            boolean clearToInstance = (launchFlags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0
-                    || documentIntoExisting
-                    || mAccountCompletion.get() == null && (info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK
-                            || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
-                            || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK);
-            ActivityRecord below = !clearTask && clearToInstance
-                    ? belowInTask(taskId, launch.getComponent()) : null;
-            ActivityRecord reordered = mAccountCompletion.get() == null && (!inAppTask
-                    || (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) && !clearTask && !clearToInstance
-                    && (launchFlags & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0
-                    ? belowInTask(taskId, launch.getComponent()) : null;
-            ActivityRecord taskRoot = rootOf(taskId);
-            if (inAppTask && top != null && !clearTask && !clearToInstance
-                    && (launchFlags & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) == 0
-                    && (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
-                    && requiredTask.baseComponent.equals(launch.getComponent())) {
-                // ActivityStarter.complyActivityFlags uses the explicit task's
-                // original component here, not Intent.filterEquals or its current
-                // bottom activity. Clear/document/reorder flags take precedence.
-                reusedTaskTop = top;
-            } else if (top != null && activityCodeCurrent(top) && top.component().equals(launch.getComponent())
-                    && singleTop) {
-                mAm.uriGrants().publish(top.token, preparedGrants);
-                deliverTo = top;
-            } else if (below != null && singleTop) {
-                // Task.performClearTop retains a singleTop/singleTask/document
-                // destination, including one whose client has not been created.
-                mAm.uriGrants().publish(below.token, preparedGrants);
-                deliverTo = below;
-                for (int i = mActivities.size() - 1; i >= 0; i--) {
-                    ActivityRecord a = mActivities.get(i);
-                    if (a == below) break;
-                    if (a.taskId == taskId && !a.finishing && a.state != State.DESTROYED) {
-                        clearTop.add(a);
+                if (targetCode == null || mPm.get(info.packageName) != targetCode
+                        || mPm.isRemovalPending(info.packageName) || !sourceCurrent.getAsBoolean()
+                        || mPm.permissions().isReviewRequired(targetCode)
+                        || !targetCode.componentEnabled(info.name, ApkPackage.ComponentKind.ACTIVITY)
+                        || info.applicationInfo == null || !java.util.Objects.equals(info.applicationInfo.sourceDir, targetCode.apkPath)) {
+                    return ActivityManager.START_CANCELED;
+                }
+                if (mPm.permissions().checkComponentPermission(info.permission, callerOrigin.uid,
+                        info.applicationInfo.uid, info.exported) != PackageManager.PERMISSION_GRANTED) {
+                    return ActivityManager.START_CANCELED;
+                }
+                if (review == null && attributedCaller != null && !internalCreator && (originalProcess == null
+                        || callerProcess(originalPid) != originalProcess || originalProcess.exiting)) {
+                    throw new SecurityException("Activity caller retired before publication");
+                }
+                // ActivityStarter.computeLaunchingTaskFlags rejects singleTask and
+                // singleInstance in a nonempty explicit task, including a matching root.
+                if (inAppTask && (info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK
+                        || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE)) {
+                    throw new IllegalArgumentException("Cannot launch singleTask/singleInstance into nonempty task "
+                            + requiredTask.id);
+                }
+                if (legacyBootstrap && (processFor(info.packageName,
+                        componentProcess(info.packageName, info.processName)) != null
+                        || starting(info.packageName, componentProcess(info.packageName, info.processName)))) {
+                    return ActivityManager.START_CANCELED;
+                }
+                // startActivityIntentSender authenticated this result activity before
+                // clearing Binder identity. Creator authority still controls the target;
+                // window visibility follows the live recipient that requested its UI.
+                boolean delegatedResult = internalCreator && source != null && source.app != null;
+                sourceWindowMode = publishHistory && source != null && source.batchOwner == stack.owner
+                        ? source.inheritedWindowMode : sourceWindowMode(delegatedResult ? source.app.thread : caller,
+                        delegatedResult ? source.info.packageName : callingPackage, source,
+                        delegatedResult ? source.app.pid : callingPid,
+                        resultToToken == null, info.packageName,
+                        componentProcess(info.packageName, info.processName));
+                int taskId = findLaunchTaskId(info, launch, source, launchTaskId);
+                ActivityRecord top = topOf(taskId);
+                // A result-bearing singleInstance launch stays with its caller.
+                // Retire the previous instance in another task before launching
+                // this one, retaining the new result route and global uniqueness.
+                if (info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
+                        && source != null && taskId == source.taskId) {
+                    for (ActivityRecord activity : mActivities) {
+                        if (activity.taskId != taskId && !activity.finishing
+                                && activity.component().equals(launch.getComponent())) clearTop.add(activity);
                     }
                 }
-            } else if (reordered != null) {
-                mAm.uriGrants().publish(reordered.token, preparedGrants);
-                mActivities.remove(reordered);
-                mActivities.add(reordered);
-                deliverTo = reordered;
-            } else if (!inAppTask && mAccountCompletion.get() == null
-                    && top != null && !clearTask && !clearToInstance
-                    && (launchFlags & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) == 0
-                    && (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
-                    && launchTaskId < 0 && taskRoot != null
-                    && taskRoot.intent.filterEquals(launch)) {
-                // ActivityStarter.complyActivityFlags: a matching NEW_TASK root
-                // brings its existing task forward; it does not duplicate the root.
-                reusedTaskTop = top;
-            } else {
-                if (below != null) {
-                    // Standard-mode CLEAR_TOP recreates the matching instance as
-                    // well as removing the records above it.
+                boolean clearTask = (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
+                        && (launchFlags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0;
+                if (clearTask) {
                     for (int i = mActivities.size() - 1; i >= 0; i--) {
                         ActivityRecord activity = mActivities.get(i);
                         if (activity.taskId == taskId && !activity.finishing) clearTop.add(activity);
-                        if (activity == below) break;
                     }
+                    top = null;
                 }
-                ActivityRecord resultRecord = requestCode >= 0
-                        && (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) == 0 ? source : null;
-                r = new ActivityRecord(info, launch, taskId, callingPid, callingPackage,
-                        resultRecord, resultWho, requestCode, targetCode);
-                mAm.uriGrants().publish(r.token, preparedGrants);
-                r.callerState.add(r.initialCallerInfoAccessToken, callerSnapshot);
-                r.sourceLifetime = sourceLifetime;
-                r.accountCompletion = mAccountCompletion.get();
-                r.inheritedWindowMode = sourceWindowMode;
-                r.translucent = translucent;
-                r.batchOwner = publishHistory ? stack.owner : null;
-                r.deferredHistory = publishHistory;
-                r.historyEntry = publishHistory;
-                // A start in a task moved to the back brings it to the front.
-                mHiddenTasks.remove(taskId);
-                // The activity in front in its task is paused first; other tasks' stay
-                // resumed (multi-resume: each visible task's top activity is resumed).
-                ActivityRecord front = publishHistory ? null : front(r);
-                mActivities.add(r);
-                // Replacing the activities of an explicit AppTask must not
-                // transfer its retained owner/capability to the new target.
-                recordAppTaskLocked(r, clearTask && !inAppTask);
-                updateIdle();
-                focusTaskLocked(taskId);
-                // Its orientation may turn the task's display (windows3 track).
-                if (!publishHistory && updateRotationLocked(taskId)) {
-                    for (ActivityRecord a : mActivities) {
-                        if (a != r && a.taskId == taskId && !a.finishing && a.app != null) {
-                            reconfigure.add(a);
+                boolean documentIntoExisting = (launchFlags & Intent.FLAG_ACTIVITY_NEW_DOCUMENT) != 0
+                        && (launchFlags & Intent.FLAG_ACTIVITY_MULTIPLE_TASK) == 0;
+                boolean singleTop = accountCompletion == null
+                        && (info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP
+                        || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK
+                        || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
+                        || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK
+                        || documentIntoExisting
+                        || (launchFlags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0);
+                boolean clearToInstance = (launchFlags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0
+                        || documentIntoExisting
+                        || accountCompletion == null && (info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK
+                                || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
+                                || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK);
+                ActivityRecord below = !clearTask && clearToInstance
+                        ? belowInTask(taskId, launch.getComponent()) : null;
+                ActivityRecord reordered = accountCompletion == null && (!inAppTask
+                        || (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) && !clearTask && !clearToInstance
+                        && (launchFlags & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0
+                        ? belowInTask(taskId, launch.getComponent()) : null;
+                ActivityRecord taskRoot = rootOf(taskId);
+                if (inAppTask && top != null && !clearTask && !clearToInstance
+                        && (launchFlags & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) == 0
+                        && (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
+                        && requiredTask.baseComponent.equals(launch.getComponent())) {
+                    // ActivityStarter.complyActivityFlags uses the explicit task's
+                    // original component here, not Intent.filterEquals or its current
+                    // bottom activity. Clear/document/reorder flags take precedence.
+                    reusedTaskTop = top;
+                } else if (top != null && activityCodeCurrent(top) && top.component().equals(launch.getComponent())
+                        && singleTop) {
+                    startGrantsKept = keepStartGrantsLocked(top, startGrants);
+                    deliverTo = top;
+                } else if (below != null && singleTop) {
+                    // Task.performClearTop retains a singleTop/singleTask/document
+                    // destination, including one whose client has not been created.
+                    startGrantsKept = keepStartGrantsLocked(below, startGrants);
+                    deliverTo = below;
+                    for (int i = mActivities.size() - 1; i >= 0; i--) {
+                        ActivityRecord a = mActivities.get(i);
+                        if (a == below) break;
+                        if (a.taskId == taskId && !a.finishing && a.state != State.DESTROYED) {
+                            clearTop.add(a);
                         }
                     }
-                }
-                if (!publishHistory) {
-                    ProcessRecord app = legacyBootstrap ? originalProcess
-                            : processFor(info.packageName, componentProcess(info.packageName, info.processName));
-                    if (legacyBootstrap) {
-                        assignPackage(app, info.packageName, componentProcess(info.packageName, info.processName));
-                        bind = app;
+                } else if (reordered != null) {
+                    startGrantsKept = keepStartGrantsLocked(reordered, startGrants);
+                    mActivities.remove(reordered);
+                    mActivities.add(reordered);
+                    deliverTo = reordered;
+                } else if (!inAppTask && accountCompletion == null
+                        && top != null && !clearTask && !clearToInstance
+                        && (launchFlags & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) == 0
+                        && (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
+                        && launchTaskId < 0 && taskRoot != null
+                        && taskRoot.intent.filterEquals(launch)) {
+                    // ActivityStarter.complyActivityFlags: a matching NEW_TASK root
+                    // brings its existing task forward; it does not duplicate the root.
+                    reusedTaskTop = top;
+                    if ((launchFlags & Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) != 0) {
+                        resetTaskRoot = taskRoot;
+                        collectTaskLaunchFinishesLocked(taskRoot,
+                                (info.flags & ActivityInfo.FLAG_CLEAR_TASK_ON_LAUNCH) != 0, clearTop);
                     }
-                    if (app != null) {
-                        attach(r, app);
-                    } else {
-                        needProcess = true;
-                        for (PendingProcess pending : mStarting.values()) {
-                            if (pendingCurrent(pending) && pending.packageName.equals(info.packageName)
-                                    && pending.processName.equals(componentProcess(info.packageName, info.processName))) {
-                                r.launchGeneration = pending.exitGeneration; break;
+                } else {
+                    if (below != null) {
+                        // Standard-mode CLEAR_TOP recreates the matching instance as
+                        // well as removing the records above it.
+                        for (int i = mActivities.size() - 1; i >= 0; i--) {
+                            ActivityRecord activity = mActivities.get(i);
+                            if (activity.taskId == taskId && !activity.finishing) clearTop.add(activity);
+                            if (activity == below) break;
+                        }
+                    }
+                    ActivityRecord resultRecord = effectiveRequestCode >= 0
+                            && (launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) == 0 ? resultRecipient : null;
+                    r = new ActivityRecord(info, launch, taskId, callingPid, callingPackage,
+                            resultRecord, effectiveResultWho, effectiveRequestCode, targetCode);
+                    startGrantsKept = keepStartGrantsLocked(r, startGrants);
+                    r.callerState.add(r.initialCallerInfoAccessToken, callerSnapshot);
+                    r.sourceLifetime = sourceLifetime;
+                    r.accountCompletion = accountCompletion;
+                    r.inheritedWindowMode = sourceWindowMode;
+                    r.translucent = translucent;
+                    r.batchOwner = publishHistory ? stack.owner : null;
+                    r.deferredHistory = publishHistory;
+                    r.historyEntry = publishHistory;
+                    // A start in a task moved to the back brings it to the front.
+                    mHiddenTasks.remove(taskId);
+                    // The activity in front in its task is paused first; other tasks' stay
+                    // resumed (multi-resume: each visible task's top activity is resumed).
+                    ActivityRecord front = publishHistory ? null : front(r);
+                    mActivities.add(r);
+                    // Replacing the activities of an explicit AppTask must not
+                    // transfer its retained owner/capability to the new target.
+                    recordAppTaskLocked(r, clearTask && !inAppTask);
+                    updateIdle();
+                    focusTaskLocked(taskId);
+                    // Its orientation may turn the task's display (windows3 track).
+                    if (!publishHistory && updateRotationLocked(taskId)) {
+                        for (ActivityRecord a : mActivities) {
+                            if (a != r && a.taskId == taskId && !a.finishing && a.app != null) {
+                                reconfigure.add(a);
                             }
                         }
                     }
-                    if (front != null) {
-                        r.waitingFor = front;
-                        // Clearing the task already schedules this
-                        // activity's finishing pause through finishTogether.
-                        if (front.state != State.PAUSING && !clearTop.contains(front)) {
-                            pause = front;
+                    if (!publishHistory) {
+                        ProcessRecord app = legacyBootstrap ? originalProcess
+                                : processFor(info.packageName, componentProcess(info.packageName, info.processName));
+                        if (legacyBootstrap) {
+                            assignPackage(app, info.packageName, componentProcess(info.packageName, info.processName));
+                            bind = app;
                         }
-                    } else {
-                        launchNow = r.waitingFor == null && app != null && app.ready;
+                        if (app != null) {
+                            attach(r, app);
+                        } else {
+                            needProcess = true;
+                            for (PendingProcess pending : mStarting.values()) {
+                                if (pendingCurrent(pending) && pending.packageName.equals(info.packageName)
+                                        && pending.processName.equals(componentProcess(info.packageName, info.processName))) {
+                                    r.launchGeneration = pending.exitGeneration; break;
+                                }
+                            }
+                        }
+                        if (front != null) {
+                            r.waitingFor = front;
+                            // Clearing the task already schedules this
+                            // activity's finishing pause through finishTogether.
+                            if (front.state != State.PAUSING && !clearTop.contains(front)) {
+                                pause = front;
+                            }
+                        } else {
+                            launchNow = r.waitingFor == null && app != null && app.ready;
+                        }
                     }
                 }
+                if (publishHistory && (deliverTo != null || reusedTaskTop != null)) {
+                    mHiddenTasks.remove(taskId);
+                    focusTaskLocked(taskId);
+                }
+                // A new task cannot return a result to its launching Activity. Reusing
+                // an existing instance also completes this launch's result with cancellation.
+                // Capture the admitted recipient process before invoking any lifecycle work.
+                cancelResult = resultRecipient != null && effectiveRequestCode >= 0
+                        && ((launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
+                                || deliverTo != null || reusedTaskTop != null);
+                if (cancelResult) resultProcess = review == null ? resultRecipient.app : null;
             }
-            if (publishHistory && (deliverTo != null || reusedTaskTop != null)) {
-                mHiddenTasks.remove(taskId);
-                focusTaskLocked(taskId);
-            }
-            // A new task cannot return a result to its launching Activity. Reusing
-            // an existing instance also completes this launch's result with cancellation.
-            // Capture the admitted recipient process before invoking any lifecycle work.
-            cancelResult = source != null && requestCode >= 0
-                    && ((launchFlags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0
-                            || deliverTo != null || reusedTaskTop != null);
-            if (cancelResult) resultProcess = source.app;
+        } finally {
+            if (!startGrantsKept) revokeActivityResultGrants(startGrants.published());
         }
         if (cancelResult) {
-            deliverResult(source, new ResultInfo(resultWho, requestCode,
+            deliverResult(resultRecipient, new ResultInfo(effectiveResultWho, effectiveRequestCode,
                     android.app.Activity.RESULT_CANCELED, null, null), null, null, resultProcess);
         }
         if (reusedTaskTop != null) {
+            int taskId = reusedTaskTop.taskId;
+            if (!clearTop.isEmpty()) {
+                finishTogether(resetTaskRoot, clearTop, "reset-task", android.app.Activity.RESULT_CANCELED, null);
+                synchronized (this) { reusedTaskTop = topOf(taskId); }
+            }
             started[0] = reusedTaskTop;
-            if (!publishHistory) moveTaskToFront(reusedTaskTop.taskId, requiredTask, false, true);
+            if (!publishHistory) moveTaskToFront(taskId, requiredTask, false, true);
             applyAppWindows();
             return ActivityManager.START_TASK_TO_FRONT;
         }
@@ -3683,6 +4288,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         for (ActivityRecord a : reconfigure) ensureConfiguration(a);
         if (!r.deferredHistory) updateTopResumed();
         return ActivityManager.START_SUCCESS;
+        }
     }
 
     private static String callerName(String callingPackage, int callingPid) {
@@ -3707,8 +4313,16 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         }
         // AppTask supplies a task without a source activity. That does not, by
         // itself, make the request NEW_TASK; document/per-task modes still do.
+        // A singleTask or singleInstance activity started for a result is not a new
+        // task: ActivityStarter keeps it in the caller's task so the result can come
+        // back (resolveReusableTask and computeTargetTask skip the task search when
+        // resultTo is set), and sendNewTaskResultRequestIfNeeded cancels the result
+        // only for a NEW_TASK the caller itself put on the Intent. Adding the flag
+        // here canceled the result at once: CubeStation's UnityPlayerActivity opens
+        // its singleTask LoginActivity for a result and finishes itself on a cancel,
+        // so the app closed as soon as the login was done.
         if (!inAppTask && (source == null || source.info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
-                    || single)
+                    || single && !forResult)
                 || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK
                 || (flags & Intent.FLAG_ACTIVITY_NEW_DOCUMENT) != 0 && !forResult) {
             flags |= Intent.FLAG_ACTIVITY_NEW_TASK;
@@ -3749,8 +4363,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                             && component && java.util.Objects.equals(root.intent.getData(), intent.getData())) return task;
                 } else if ((root.intent.getFlags() & Intent.FLAG_ACTIVITY_NEW_DOCUMENT) == 0) {
                     if (component) return task;
-                    if (affinityTask < 0 && info.taskAffinity != null
-                            && info.taskAffinity.equals(root.info.taskAffinity)) affinityTask = task;
+                    // Android scopes the affinity name to the admitted app UID.
+                    // Use the task's retained identity, as Up navigation does.
+                    AppTaskRecord identity = mAppTasks.get(task);
+                    if (affinityTask < 0 && info.taskAffinity != null && identity != null
+                            && identity.available(mPm)
+                            && identity.matchesAffinity(info.applicationInfo.uid, info.taskAffinity)) {
+                        affinityTask = task;
+                    }
                 }
             }
             if (affinityTask >= 0) return affinityTask;
@@ -3828,6 +4448,78 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 + " inherited=" + inherited);
     }
 
+    /**
+     * The live standalone admission of an APK that shares this process and calls through
+     * a local Binder call: that app, never the Android system caller.
+     */
+    private ApkPackage inProcessCaller(IApplicationThread caller, String callingPackage,
+            ProcessRecord originalProcess, int originalPid, int originalUid) {
+        synchronized (this) {
+            ApkPackage owner = originalProcess == null ? null : originalProcess.packageCode;
+            if (originalProcess == null || originalProcess.inProcessActivityState == null
+                    || !originalProcess.ready || processByPid(originalPid) != originalProcess
+                    || originalProcess.uid != originalUid || owner == null
+                    || owner.uid() != originalUid || mPm.get(owner.packageName) != owner
+                    || mPm.isRemovalPending(owner.packageName)
+                    || !owner.matchesEnabledApplication(0)
+                    || originalProcess.enabledProcessLifetime != null
+                        && !originalProcess.enabledProcessLifetime.getAsBoolean()
+                    || caller == null || originalProcess.thread == null
+                    || !originalProcess.thread.asBinder().equals(caller.asBinder())) {
+                throw new SecurityException("Native consent request requires its live standalone admission");
+            }
+            ApkPackage claimed = mPm.get(callingPackage);
+            if (!owner.packageName.equals(callingPackage)
+                    && (claimed == null || claimed.uid() != owner.uid())) {
+                throw new SecurityException("Native consent caller cannot act for another package");
+            }
+            return owner;
+        }
+    }
+
+    /**
+     * Android's package installer for an install request (PackageInstallerService.INSTALL_START).
+     * The install belongs to the verified caller: a PendingIntent's validated creator, or the
+     * attached package of the calling process. A claimed callingPackage never selects it.
+     */
+    private int startInstallRequest(IApplicationThread caller, Intent intent, String resolvedType,
+            String callingPackage, String verifiedCaller, boolean internalCreator, ApkPackage creatorCode,
+            java.util.function.BooleanSupplier delegated, ProcessRecord originalProcess, int originalPid,
+            int originalUid, IBinder resultToToken, String resultWho, int requestCode) {
+        ApkPackage installer;
+        ProcessRecord source;
+        if (internalCreator) {
+            if (delegated == null || !delegated.getAsBoolean() || creatorCode == null) {
+                return ActivityManager.START_CANCELED;
+            }
+            installer = creatorCode;
+            source = mVerifiedIntentSenderSource.get();
+        } else {
+            if (verifiedCaller != null) {
+                installer = authenticatedPackageCodeForPid(originalPid, originalUid);
+                if (installer == null || !verifiedCaller.equals(installer.packageName)) {
+                    throw new SecurityException("Install request caller is not its attached package");
+                }
+            } else if (originalPid == android.os.Process.myPid()
+                    && originalUid >= android.os.Process.FIRST_APPLICATION_UID) {
+                installer = inProcessCaller(caller, callingPackage, originalProcess, originalPid, originalUid);
+            } else {
+                // The host itself has no application identity to install as.
+                SystemServer.log("startActivity: install request without an application caller");
+                return ActivityManager.START_CANCELED;
+            }
+            source = originalProcess;
+        }
+        var visit = new InstallConfirmationVisit(resultToToken, source, resultWho, requestCode);
+        return mPm.packageInstallerService().startInstallIntent(intent, resolvedType, installer, visit);
+    }
+
+    /** How many activities an App Links start could go to after approval (docs/app-links.md). */
+    private int appLinkChoices(Intent intent, String resolvedType) {
+        return mPm.queryIntentActivities(intent, resolvedType, PackageManager.MATCH_DEFAULT_ONLY, 0)
+                .getList().size();
+    }
+
     private ActivityInfo resolve(Intent intent, String resolvedType, boolean defaultOnly) {
         intent = resolutionIntent(intent);
         long flags = PackageManager.GET_META_DATA | PackageManager.GET_SHARED_LIBRARY_FILES;
@@ -3835,8 +4527,13 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (intent.getComponent() != null) {
             info = mPm.getActivityInfo(intent.getComponent(), flags, 0);
         } else {
+            // A web link always resolves as a default action, as ActivityTaskSupervisor's
+            // resolveIntent asks, whoever starts it (an app, a PendingIntent or the host):
+            // App Links approval then decides it (docs/app-links.md). Only the launcher's
+            // MAIN/LAUNCHER resolution keeps filters without CATEGORY_DEFAULT.
+            boolean web = intent.isWebIntent();
             ResolveInfo ri = mPm.resolveIntent(intent, resolvedType,
-                    flags | (defaultOnly ? PackageManager.MATCH_DEFAULT_ONLY : 0), 0);
+                    flags | (defaultOnly || web ? PackageManager.MATCH_DEFAULT_ONLY : 0), 0);
             info = ri != null ? ri.activityInfo : null;
         }
         if (info == null) return null;
@@ -3887,6 +4584,77 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             if (a.component().equals(component)) return a;
         }
         return null;
+    }
+
+    /** Collect launch-reset finishes above the retained root. Guarded by this. */
+    private void collectTaskLaunchFinishesLocked(ActivityRecord root, boolean clearTaskOnLaunch,
+            List<ActivityRecord> selected) {
+        List<ActivityRecord> history = new ArrayList<>();
+        int clearCount = 0;
+        for (int i = mActivities.size() - 1; i >= 0; i--) {
+            ActivityRecord activity = mActivities.get(i);
+            if (activity == root) break;
+            if (activity.taskId != root.taskId || activity.finishing || activity.state == State.DESTROYED) continue;
+            history.add(activity);
+            // CLEAR_WHEN_TASK_RESET shares NEW_DOCUMENT's bit. A document launched
+            // for a result can stay in its caller's task; Android clears it and
+            // every activity above it when that task is reset.
+            if ((activity.intent.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_WHEN_TASK_RESET) != 0) {
+                clearCount = history.size();
+            }
+        }
+        List<ActivityRecord> replies = new ArrayList<>();
+        for (int i = 0; i < history.size(); i++) {
+            ActivityRecord activity = history.get(i);
+            if (i < clearCount) {
+                selected.add(activity);
+                continue;
+            }
+            boolean finishOnLaunch = (activity.info.flags & ActivityInfo.FLAG_FINISH_ON_TASK_LAUNCH) != 0;
+            if (!finishOnLaunch && activity.resultTo != null) {
+                // Reset follows the reply chain to its owner. A chain owned by the root stays.
+                replies.add(activity);
+                continue;
+            }
+            boolean reparentOnLaunch = (activity.info.flags & ActivityInfo.FLAG_ALLOW_TASK_REPARENTING) != 0
+                    && activity.info.taskAffinity != null && !activity.info.taskAffinity.equals(root.info.taskAffinity);
+            if (finishOnLaunch || (clearTaskOnLaunch && !reparentOnLaunch)) {
+                selected.addAll(replies);
+                selected.add(activity);
+            }
+            replies.clear();
+        }
+        collectClearedAffinityActivitiesLocked(root.taskId, clearTaskOnLaunch, selected);
+    }
+
+    /** Reset finishes activities a lower task would otherwise move here. Guarded by this. */
+    private void collectClearedAffinityActivitiesLocked(int targetId, boolean forceReset,
+            List<ActivityRecord> selected) {
+        AppTaskRecord target = mAppTasks.get(targetId);
+        if (target == null || target.affinity == null) return;
+        int targetIndex = mTaskOrder.indexOf(targetId);
+        for (int i = targetIndex - 1; i >= 0; i--) {
+            int taskId = mTaskOrder.get(i);
+            ActivityRecord donorRoot = rootOf(taskId);
+            if (donorRoot == null) continue;
+            Set<ActivityRecord> finishes = new java.util.LinkedHashSet<>();
+            for (ActivityRecord activity : mActivities) {
+                if (activity.taskId != taskId || activity == donorRoot || activity.finishing
+                        || activity.state == State.DESTROYED) continue;
+                if (activity.resultTo != null) {
+                    // Keep each reply attached to the actual activity which requested it.
+                    if (finishes.contains(activity.resultTo)) finishes.add(activity);
+                } else if ((activity.info.flags & ActivityInfo.FLAG_ALLOW_TASK_REPARENTING) != 0
+                        && activity.info.taskAffinity != null
+                        && target.matchesAffinity(activity.info.applicationInfo.uid, activity.info.taskAffinity)
+                        && (forceReset || (activity.info.flags & ActivityInfo.FLAG_FINISH_ON_TASK_LAUNCH) != 0)) {
+                    finishes.add(activity);
+                }
+            }
+            List<ActivityRecord> fromDonor = new ArrayList<>(finishes);
+            java.util.Collections.reverse(fromDonor);
+            selected.addAll(fromDonor);
+        }
     }
 
     /** The task's top activity that is not finishing, or null. Guarded by this. */
@@ -3976,6 +4744,13 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 && !mPm.isRemovalPending(code.packageName) ? code : null;
     }
 
+    /** Windows process generation of the admitted Binder caller. */
+    synchronized long authenticatedStartTime(int pid, int uid) {
+        ApkPackage code = authenticatedPackageCodeForPid(pid, uid);
+        ProcessRecord process = code == null ? null : attachedProcessByPid(pid);
+        return process == null ? 0 : process.nativeStartTime;
+    }
+
     /** One-time enrollment in a mode that already permits real self-attachment. */
     private synchronized boolean legacyBootstrapProcess(ProcessRecord app,
             IApplicationThread thread, int pid, int uid) {
@@ -4040,9 +4815,10 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     }
 
     private boolean pendingCurrent(PendingProcess pending) {
-        return !pending.cancelled && pending.owner != null
+        return !mDeviceStopping && !pending.cancelled && pending.owner != null
                 && mPm.get(pending.packageName) == pending.owner
                 && !mPm.isRemovalPending(pending.packageName)
+                && !mPm.permissions().isReviewRequired(pending.owner)
                 && pending.enabledLifetime != null && pending.enabledLifetime.getAsBoolean();
     }
 
@@ -4092,24 +4868,82 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         com.gesher.app.window.AppWindows.retired(packageName);
     }
 
+    synchronized boolean protectedStartCurrent(ApkPackage pkg, long startSeq) {
+        PendingProcess pending = mStarting.get(startSeq);
+        return pending != null && pending.owner == pkg && pendingCurrent(pending)
+                && !mProtectedStops.containsKey(pkg.packageName);
+    }
+
     private void startProcess(String packageName, String processName, String reason, String sourceMode) {
+        ApkPackage requestedOwner = mPm.get(packageName);
+        List<PendingWork> unassignedWork = new ArrayList<>();
+        List<ActivityRecord> unassignedActivities = new ArrayList<>();
+        synchronized (this) {
+            for (PendingWork work : mPendingWork) {
+                if (work.owner == requestedOwner && work.processName.equals(processName)
+                        && work.launchGeneration == null && work.awaitingProcess == null) unassignedWork.add(work);
+            }
+            for (ActivityRecord activity : mActivities) {
+                if (activity.targetCode == requestedOwner && activity.app == null
+                        && activity.launchGeneration == null && activity.state == State.INITIALIZING
+                        && !activity.deferredHistory && !activity.finishing
+                        && componentProcess(packageName, activity.info.processName).equals(processName)) {
+                    unassignedActivities.add(activity);
+                }
+            }
+        }
+        boolean admitted = false;
+        try {
+            admitted = beginProcessStart(packageName, processName, reason, sourceMode);
+        } finally {
+            if (!admitted) {
+                List<PendingWork> canceled = new ArrayList<>();
+                List<ActivityRecord> failed = new ArrayList<>();
+                synchronized (this) {
+                    for (PendingWork work : unassignedWork) {
+                        if (work.launchGeneration == null && work.awaitingProcess == null
+                                && mPendingWork.remove(work)) canceled.add(work);
+                    }
+                    for (ActivityRecord activity : unassignedActivities) {
+                        if (mActivities.contains(activity) && activity.app == null && activity.launchGeneration == null
+                                && activity.state == State.INITIALIZING && !activity.finishing) {
+                            activity.launchFailed = true;
+                            failed.add(activity);
+                        }
+                    }
+                    updateIdle();
+                    notifyAll();
+                }
+                for (PendingWork work : canceled) work.canceled.run();
+                for (ActivityRecord activity : failed) {
+                    finish(activity, "process-admission-refused", android.app.Activity.RESULT_CANCELED, null);
+                }
+            }
+        }
+    }
+
+    /** Returns whether the caller still has a process/attach admission to wait for. */
+    private boolean beginProcessStart(String packageName, String processName, String reason, String sourceMode) {
         ProcessStarter starter = mStarter;
-        if (starter == null) return;
         final ApkPackage owner;
         final ApplicationInfo ai;
         final java.util.function.BooleanSupplier enabledLifetime;
         synchronized (mPm) {
             owner = mPm.get(packageName);
-            if (owner == null || !owner.matchesEnabledApplication(0) || mPm.isRemovalPending(packageName)) return;
+            if (owner == null || !owner.matchesEnabledApplication(0) || mPm.isRemovalPending(packageName)
+                    || mPm.permissions().isReviewRequired(owner)) return false;
             ai = owner.applicationInfo(0);
             enabledLifetime = owner.enabledProcessLifetime();
         }
+        if (starter == null) return true;
         long seq;
         PendingProcess pending;
         synchronized (this) {
             if (mPm.get(packageName) != owner || !owner.matchesEnabledApplication(0)
-                    || mPm.isRemovalPending(packageName) || !enabledLifetime.getAsBoolean()) return;
-            if (processFor(packageName, processName) != null || starting(packageName, processName)) return;
+                    || mPm.isRemovalPending(packageName) || !enabledLifetime.getAsBoolean()
+                    || mPm.permissions().isReviewRequired(owner)) return false;
+            if (mDeviceStopping || mProtectedStops.containsKey(packageName)) return false;
+            if (processFor(packageName, processName) != null || starting(packageName, processName)) return true;
             seq = mNextStartSeq++;
             mExitStatus.started(processKey(packageName, processName), seq);
             WindowManagerService.WindowPolicy policy =
@@ -4151,11 +4985,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             SystemServer.log("starting a process for " + packageName + " (" + reason
                     + ") failed: " + t);
             startFailed(seq, pending);
-            return;
+            return false;
         }
         if (pid <= 0) {
             SystemServer.log("process starter returned no PID for " + packageName);
-            startFailed(seq, pending); return;
+            startFailed(seq, pending); return false;
         }
         synchronized (this) {
             // Spawn retains its original process handle. Capture that handle's identity
@@ -4205,10 +5039,12 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         }, "start-watch " + pid);
         watch.setDaemon(true);
         watch.start();
+        return true;
     }
 
     private void startFailed(long seq, PendingProcess pending) {
         java.util.Set<Integer> affectedTasks = new java.util.LinkedHashSet<>();
+        List<PendingWork> canceled = new ArrayList<>();
         synchronized (this) {
             if (mStarting.get(seq) != pending) return;
             mExitStatus.unavailable(pending.exitGeneration);
@@ -4222,13 +5058,18 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     accountActivityFinished(r);
                     affectedTasks.add(r.taskId);
                     mActivities.remove(i);
-                    if (mAm != null && mAm.uriGrants() != null) mAm.uriGrants().revokeByOwner(r.token);
+                    revokeActivityGrants(r);
                 }
             }
-            mPendingWork.removeIf(w -> w.launchGeneration == pending.exitGeneration);
+            mPendingWork.removeIf(w -> {
+                if (w.launchGeneration != pending.exitGeneration) return false;
+                canceled.add(w);
+                return true;
+            });
             updateIdle();
             notifyAll();
         }
+        for (PendingWork work : canceled) work.canceled.run();
         for (int taskId : affectedTasks) realizeTaskHistory(taskId);
     }
 
@@ -4341,6 +5182,12 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (app.inProcessActivityState != null) return;
         // Work in it just ended: the idle reaper counts from now.
         app.markActive(SystemClock.uptimeMillis());
+        exitIfUnused(app);
+    }
+
+    /** {@link #maybeExit} without noting new work (a lingering process asked again). */
+    void exitIfUnused(ProcessRecord app) {
+        if (app == null || app.inProcessActivityState != null) return;
         synchronized (this) {
             if (app.exiting || !app.ready || !app.activities.isEmpty()) return;
             for (PendingWork w : mPendingWork) {
@@ -4425,6 +5272,33 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         }
     }
 
+    @FunctionalInterface
+    interface IsolationChange {
+        void commit() throws java.io.IOException;
+    }
+
+    /** Hold publication across retirement so the next process gets only the committed policy. */
+    void withStoppedProtectedInstallation(ApkPackage expected, IsolationChange change)
+            throws java.io.IOException {
+        String name = expected.packageName;
+        synchronized (this) {
+            if (!SystemServer.isProtectedDevice() || mPm.get(name) != expected
+                    || mPm.isRemovalPending(name)) {
+                throw new IllegalStateException("Cannot change isolation for a retired installation");
+            }
+            mProtectedStops.merge(name, 1, Integer::sum);
+        }
+        try {
+            forceStopPackage(name);
+            change.commit();
+        } finally {
+            synchronized (this) {
+                mProtectedStops.computeIfPresent(name, (pkg, count) -> count > 1 ? count - 1 : null);
+                notifyAll();
+            }
+        }
+    }
+
     /**
      * Ends the package's processes (an update or an uninstall, as
      * ActivityManagerService.forceStopPackage): the ones this server started are killed,
@@ -4432,7 +5306,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
      */
     void forceStopPackage(String packageName) {
         List<ProcessRecord> stop = new ArrayList<>();
+        ApkPackage installation;
+        long stopThrough;
         synchronized (this) {
+            installation = SystemServer.isProtectedDevice() ? mPm.get(packageName) : null;
+            stopThrough = mNextStartSeq - 1;
             Set<Integer> affectedTasks = new HashSet<>();
             // Force stop removes transient grants both from and to the package,
             // including ownerless grants and packages with no live process.
@@ -4453,7 +5331,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 activity.finishing = true; activity.state = State.DESTROYED;
                 mExitStatus.unavailable(activity.launchGeneration);
                 accountActivityFinished(activity); mActivities.remove(activity);
-                if (mAm != null && mAm.uriGrants() != null) mAm.uriGrants().revokeByOwner(activity.token);
+                revokeActivityGrants(activity);
             }
             for (ProcessRecord p : mProcesses) {
                 if (packageName.equals(p.packageName)) {
@@ -4472,10 +5350,21 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 if (topOf(taskId) == null) discardAppTaskLocked(taskId);
             }
             if (!affectedTasks.isEmpty()) notifyTaskStackChangedLocked();
+            if (installation != null) mProtectedStops.merge(packageName, 1, Integer::sum);
             notifyAll();
         }
         // Also cancel sticky-service restarts when the old process has died.
-        if (mAm != null) mAm.stopServicesForPackage(packageName);
+        try {
+            if (mAm != null) mAm.stopServicesForPackage(packageName);
+            if (installation != null) Zygote.stopProtectedInstallation(installation, stopThrough);
+        } finally {
+            if (installation != null) {
+                synchronized (this) {
+                    mProtectedStops.computeIfPresent(packageName,
+                            (name, count) -> count > 1 ? count - 1 : null);
+                }
+            }
+        }
         if (stop.isEmpty()) return;
         SystemServer.log("force-stopping " + packageName);
         endProcesses(stop, 5000);
@@ -4525,6 +5414,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 app.reaped = true;
                 app.recoverAfterPidSupersession = false;
                 app.exiting = true;
+                releaseProcessWorkLocked(app);
                 for (ActivityRecord activity : new ArrayList<>(app.activities)) {
                     if (activity.state == State.INITIALIZING && !activity.finishing
                             && activityEnabled(activity)) {
@@ -4624,6 +5514,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 app.reaped = true;
                 app.recoverAfterPidSupersession = false;
                 app.exiting = true;
+                releaseProcessWorkLocked(app);
                 for (ActivityRecord activity : new ArrayList<>(app.activities)) {
                     if (activity.state == State.INITIALIZING && !activity.finishing && activityEnabled(activity)) {
                         app.activities.remove(activity);
@@ -4720,6 +5611,24 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             }
         }
         endProcesses(all, waitMs);
+    }
+
+    void stopDeviceProcesses() {
+        long stopThrough;
+        synchronized (this) {
+            mDeviceStopping = true;
+            stopThrough = mNextStartSeq - 1;
+        }
+        // A live native descendant can outlast the Java parent. Retire the
+        // ordinary per-install jobs without touching standalone cohost jobs.
+        for (ApkPackage pkg : mPm.packages()) {
+            Zygote.stopProtectedInstallation(pkg, stopThrough);
+        }
+        endAllProcesses(5000);
+    }
+
+    synchronized void resumeDeviceProcesses() {
+        mDeviceStopping = false;
     }
 
     /** Retire one unresponsive broadcast generation, retaining normal service recovery. */
@@ -4887,6 +5796,13 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             }
             if (waiting != null && processFor(waiting, waitingProcess) == null) {
                 assignPackage(app, waiting, waitingProcess);
+                for (PendingWork work : mPendingWork) {
+                    if (work.owner == app.packageCode && work.processName.equals(app.processName)
+                            && work.awaitingProcess == null
+                            && (work.launchGeneration == null || work.launchGeneration == app.exitGeneration)) {
+                        work.awaitingProcess = app;
+                    }
+                }
                 for (ActivityRecord r : mActivities) {
                     if (r.app == null && !r.deferredHistory && r.state == State.INITIALIZING
                             && app.packageName.equals(r.info.packageName)
@@ -4913,27 +5829,33 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         List<ActivityRecord> launch = new ArrayList<>();
         List<PendingWork> work = new ArrayList<>();
         ProcessRecord app;
+        boolean rejected;
         synchronized (this) {
             app = processByPid(pid);
             if (app == null) return;
-            app.markActive(SystemClock.uptimeMillis());
-            app.ready = true;
-            for (ActivityRecord r : app.activities) {
-                if (r.state == State.INITIALIZING && !r.deferredHistory && r.waitingFor == null
-                        && (app.enabledProcessLifetime == null || app.enabledProcessLifetime.getAsBoolean())) launch.add(r);
-            }
-            for (int i = 0; i < mPendingWork.size(); i++) {
-                PendingWork w = mPendingWork.get(i);
-                if (w.packageName.equals(app.packageName) && w.processName.equals(app.processName)
-                        && (!w.current(mPm) || (app.enabledProcessLifetime == null
-                            || app.enabledProcessLifetime.getAsBoolean())
-                            && (w.launchGeneration == null || w.launchGeneration == app.exitGeneration))) {
-                    work.add(w);
-                    mPendingWork.remove(i--);
+            rejected = !processBindingCurrent(app);
+            if (!rejected) {
+                app.markActive(SystemClock.uptimeMillis());
+                app.ready = true;
+                for (ActivityRecord r : app.activities) {
+                    if (r.state == State.INITIALIZING && !r.deferredHistory && r.waitingFor == null
+                            && (app.enabledProcessLifetime == null || app.enabledProcessLifetime.getAsBoolean())) launch.add(r);
                 }
+                for (int i = 0; i < mPendingWork.size(); i++) {
+                    PendingWork w = mPendingWork.get(i);
+                    if (w.packageName.equals(app.packageName) && w.processName.equals(app.processName)
+                            && (!w.current(mPm) || (app.enabledProcessLifetime == null
+                                || app.enabledProcessLifetime.getAsBoolean())
+                                && (w.awaitingProcess == null || w.awaitingProcess == app)
+                                && (w.launchGeneration == null || w.launchGeneration == app.exitGeneration))) {
+                        work.add(w);
+                        mPendingWork.remove(i--);
+                    }
+                }
+                updateIdle();
             }
-            updateIdle();
         }
+        if (rejected) { rejectProcessBinding(app); return; }
         SystemServer.log("finishAttachApplication: " + app);
         for (ActivityRecord r : launch) realStartActivity(r);
         for (PendingWork w : work) {
@@ -4982,6 +5904,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 app = processFor(packageName, processName);
                 dispatchNow = app != null && app.ready;
                 if (!dispatchNow) {
+                    pending.awaitingProcess = app;
                     for (PendingProcess started : mStarting.values()) {
                         if (pendingCurrent(started) && started.packageName.equals(packageName)
                                 && started.processName.equals(processName)) {
@@ -5006,6 +5929,59 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     && (app.enabledProcessLifetime == null || app.enabledProcessLifetime.getAsBoolean())) work.accept(app);
             else canceled.run();
         }
+        // Review or replacement can invalidate admission before a start publishes
+        // its generation, or while an attached process is still awaiting its bind.
+        if (accepted && !dispatchNow) cancelInvalidProcessWork(owner, processName);
+    }
+
+    private void cancelInvalidProcessWork(ApkPackage owner, String processName) {
+        cancelProcessWork(owner, processName, null);
+    }
+
+    /** Intentional permission/enabled-state retirement preserves work for a new process. */
+    private void releaseProcessWorkLocked(ProcessRecord app) {
+        for (PendingWork work : mPendingWork) {
+            if (work.awaitingProcess == app || work.launchGeneration != null
+                    && work.launchGeneration == app.exitGeneration) {
+                work.awaitingProcess = null;
+                work.launchGeneration = null;
+            }
+        }
+    }
+
+    private void cancelProcessWork(ApkPackage owner, String processName, ProcessRecord rejected) {
+        List<PendingWork> canceled = new ArrayList<>();
+        synchronized (this) {
+            mPendingWork.removeIf(work -> {
+                if (work.owner != owner || !work.processName.equals(processName)) return false;
+                boolean belongsToRejected = rejected != null && (work.awaitingProcess == rejected
+                        || work.launchGeneration != null && work.launchGeneration == rejected.exitGeneration);
+                if (work.current(mPm) && !belongsToRejected) return false;
+                canceled.add(work);
+                return true;
+            });
+            updateIdle();
+            notifyAll();
+        }
+        for (PendingWork work : canceled) work.canceled.run();
+    }
+
+    private boolean processBindingCurrent(ProcessRecord app) {
+        return app.packageCode != null && app.packageCode == mPm.get(app.packageName)
+                && !mPm.isRemovalPending(app.packageName) && !mPm.permissions().isReviewRequired(app.packageCode)
+                && (app.enabledProcessLifetime == null || app.enabledProcessLifetime.getAsBoolean());
+    }
+
+    private void rejectProcessBinding(ProcessRecord app) {
+        synchronized (this) { app.exiting = true; app.ready = false; }
+        cancelProcessWork(app.packageCode, app.processName, app);
+        // No usable bind/finishAttach will arrive. End the unbound framework
+        // process instead of leaving it and its callers permanently pending.
+        try { app.thread.scheduleExit(); }
+        catch (RemoteException | RuntimeException unavailable) {
+            SystemServer.log("unbound process exit failed: " + unavailable.getClass().getSimpleName());
+        }
+        if (app.spawned) Zygote.killChild(app.pid, app.nativeStartTime);
     }
 
     /** The process with this pid (a caller), or null. */
@@ -5022,8 +5998,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         ApplicationInfo ai = mPm.getApplicationInfo(app.packageName,
                 PackageManager.GET_META_DATA | PackageManager.GET_SHARED_LIBRARY_FILES
                         | PackageManager.MATCH_DISABLED_COMPONENTS, 0);
-        if (ai == null || app.packageCode != mPm.get(app.packageName) || mPm.isRemovalPending(app.packageName)
-                || app.enabledProcessLifetime != null && !app.enabledProcessLifetime.getAsBoolean()) return;
+        if (ai == null || !processBindingCurrent(app)) { rejectProcessBinding(app); return; }
         ai = new ApplicationInfo(ai);
         ai.processName = app.processName;
         Configuration config = LocaleManagerService.configurationFor(app.packageName);
@@ -5044,11 +6019,17 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
 
     void processDied(ProcessRecord app) {
         List<ActivityRecord> released = new ArrayList<>();
+        List<PendingWork> canceled = new ArrayList<>();
         List<ActivityResultRoute> canceledResults = new ArrayList<>();
         java.util.Set<Integer> affectedTasks = new java.util.LinkedHashSet<>();
         synchronized (this) {
             if (!mProcesses.remove(app)) return;
             app.dead = true;
+            mPendingWork.removeIf(work -> {
+                if (work.awaitingProcess != app) return false;
+                canceled.add(work);
+                return true;
+            });
             retireAppWindowModeLocked(app.packageName);
             for (ActivityRecord r : new ArrayList<>(app.activities)) {
                 for (ActivityRecord a : mActivities) {
@@ -5075,6 +6056,9 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 recordUsage(r, ActivityUsageHistory.State.TERMINATED);
                 if (r.finishing || r.state == State.DESTROYED
                         || r.savedState == null && (r.info.flags & ActivityInfo.FLAG_STATE_NOT_NEEDED) == 0) {
+                    // Only a removed activity has ended; one kept with its saved state
+                    // is recreated in a new process (a configuration still in progress).
+                    activityEnded(r);
                     // A removed activity cannot return its result. A finishing activity
                     // already submitted its result and must keep that outcome.
                     if (!r.finishing && r.state != State.DESTROYED && r.resultTo != null) {
@@ -5084,7 +6068,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     r.state = State.DESTROYED;
                     accountActivityFinished(r);
                     mActivities.remove(r);
-                    if (mAm != null && mAm.uriGrants() != null) mAm.uriGrants().revokeByOwner(r.token);
+                    revokeActivityGrants(r);
                     affectedTasks.add(r.taskId);
                     if (topOf(r.taskId) == null) {
                         mTaskOrder.remove(Integer.valueOf(r.taskId));
@@ -5112,6 +6096,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         updateTopResumed();
         SystemServer.log(app + " died");
         if (mAm != null) mAm.processDied(app);
+        for (PendingWork work : canceled) work.canceled.run();
         for (ActivityRecord activity : released) realStartActivity(activity);
         for (int taskId : affectedTasks) realizeTaskHistory(taskId);
         if (!app.spawned) mExitStatus.unavailable(app.exitGeneration);
@@ -5360,13 +6345,19 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             if (r.state != State.INITIALIZING || r.launchScheduled || r.launchDispatching
                     || r.finishing || r.deferredHistory
                     || r.waitingFor != null || r.app == null || !r.app.ready || r.nativeUiCount > 0) return;
+            if (r.resumeDispatching) return;
             if (r.app.exiting || r.app.dead
                     || r.app.enabledProcessLifetime != null && !r.app.enabledProcessLifetime.getAsBoolean()) return;
-            if (r.historyEntry && !isVisible(r)) {
+            // ActivityTaskSupervisor: only the top and the activities ensureActivitiesVisible
+            // shows are started. One that another activity was started in front of while
+            // both waited for the same pause (a launcher start and the app's own next
+            // screen) waits, as a history entry does, until it is revealed.
+            if ((r.historyEntry || topOf(r.taskId) != r) && !isVisible(r)) {
                 r.deferredHistory = true;
                 return;
             }
-            boolean current = mActivities.contains(r) && activityCodeCurrent(r)
+            boolean current = mActivities.contains(r) && r.state != State.DESTROYED && activityCodeCurrent(r)
+                    && !mPm.permissions().isReviewRequired(r.targetCode)
                     && (r.sourceLifetime == null || r.sourceLifetime.getAsBoolean());
             launchProcess = current ? r.app : null;
             if (current) r.launchScheduled = true;
@@ -5394,9 +6385,10 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             results = takeResults(r);
             newIntents = r.pendingNewIntents.isEmpty() ? null : new ArrayList<>(r.pendingNewIntents);
             r.pendingNewIntents.clear();
+            // ActivityTaskSupervisor.realStartActivityLocked(andResume = isTop): one shown
+            // under a translucent top is created paused.
             andResume = !exactAlarmSettingsCoversTask(r.taskId) && r.chooserCoverCount == 0
-                    && r.nativeUiCount == 0
-                    && (!r.historyEntry || topOf(r.taskId) == r);
+                    && r.nativeUiCount == 0 && topOf(r.taskId) == r;
             IBinder windowGrant = createActivityWindowGrant(r);
             if (windowGrant != null) {
                 t.addTransactionItem(new GesherActivityWindowModeItem(r.token, windowGrant));
@@ -5821,9 +6813,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
      */
     private void resume(ActivityRecord r) {
         if (!activityEnabled(r)) { finishDisabledActivity(r); return; }
+        final ProcessRecord app;
+        final State previousState;
+        final boolean previousStopWhenIdle, previousIdle, previousConfigPending;
+        final Configuration previousConfig;
+        final List<ResultInfo> results;
         synchronized (this) {
             if (!mActivities.contains(r) || r.finishing || r.app == null || !r.app.ready
-                    || r.nativeUiCount > 0
+                    || r.resumeDispatching || r.nativeUiCount > 0
                     || r.app.exiting || r.app.dead
                     || r.app.enabledProcessLifetime != null && !r.app.enabledProcessLifetime.getAsBoolean()
                     || !activityCodeCurrent(r) || r.waitingFor != null
@@ -5831,26 +6828,62 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     || mHiddenTasks.contains(r.taskId) || topOf(r.taskId) != r
                     || (r.state != State.PAUSED && r.state != State.STARTED
                         && r.state != State.STOPPING && r.state != State.STOPPED)) return;
+            app = r.app;
+            previousState = r.state;
+            previousStopWhenIdle = r.stopWhenIdle;
+            previousIdle = r.idle;
+            previousConfig = r.config;
+            previousConfigPending = r.configPending;
+            results = takeResults(r);
+            r.resumeDispatching = true;
             r.state = State.RESUMING;
             r.stopWhenIdle = false;
             r.idle = false;
             notifyAll();
         }
-        List<ResultInfo> results = takeResults(r);
-        ClientTransaction t = new ClientTransaction(r.app.thread);
-        // The configuration changed while it was not in front (ActivityRecord's
-        // ensureActivityConfiguration as it becomes visible): relaunched with its results,
-        // or told, before it resumes.
-        String config = configurationItem(r, t, results);
-        boolean relaunch = config != null && config.startsWith("ActivityRelaunchItem");
-        if (results != null && !relaunch) {
-            t.addTransactionItem(new ActivityResultItem(r.token, results));
+        boolean accepted = false;
+        try {
+            Configuration global = LocaleManagerService.configurationFor(r.info.packageName);
+            ClientTransaction t = new ClientTransaction(app.thread);
+            String what;
+            synchronized (this) {
+                if (r.app != app || app.exiting || app.dead || r.finishing
+                        || r.state != State.RESUMING || isActivityRetired(r)) return;
+                // Apply changes made while it was covered, with results in the
+                // relaunch transaction when the Activity must be recreated.
+                String config = configurationItem(r, t, results, global);
+                boolean relaunch = config != null && config.startsWith("ActivityRelaunchItem");
+                if (results != null && !relaunch) {
+                    t.addTransactionItem(new ActivityResultItem(r.token, results));
+                }
+                t.addTransactionItem(new ResumeActivityItem(r.token, false /* isForward */,
+                        false /* shouldSendCompatFakeFocus */));
+                what = (config != null ? config + ", " : "")
+                        + (results != null && !relaunch ? "ActivityResultItem, " : "")
+                        + "ResumeActivityItem";
+            }
+            accepted = schedule(app, r, t, what);
+        } finally {
+            boolean launchReplacement;
+            synchronized (this) {
+                if (!accepted && !isActivityRetired(r) && !r.finishing) {
+                    // A failed IPC must not consume the results. Older results
+                    // precede any that arrived while the app was disconnecting.
+                    if (results != null) r.pendingResults.addAll(0, results);
+                    if (r.app == app && r.state == State.RESUMING) {
+                        r.state = previousState;
+                        r.stopWhenIdle = previousStopWhenIdle;
+                        r.idle = previousIdle;
+                        r.config = previousConfig;
+                        r.configPending |= previousConfigPending;
+                        notifyAll();
+                    }
+                }
+                r.resumeDispatching = false;
+                launchReplacement = r.app != app && r.app != null && r.state == State.INITIALIZING;
+            }
+            if (launchReplacement) realStartActivity(r);
         }
-        t.addTransactionItem(new ResumeActivityItem(r.token, false /* isForward */,
-                false /* shouldSendCompatFakeFocus */));
-        schedule(r, t, (config != null ? config + ", " : "")
-                + (results != null && !relaunch ? "ActivityResultItem, " : "")
-                + "ResumeActivityItem");
     }
 
     /** ActivityRecord.deliverNewIntentLocked: onNewIntent, around a pause if resumed. */
@@ -6013,11 +7046,15 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     }
 
     boolean finishFromApp(ActivityRecord r, int resultCode, Intent resultData) {
+        synchronized (this) {
+            if (r.finishing) return !isActivityRetired(r);
+        }
         return finish(r, "app-request", resultCode, resultData, true);
     }
 
     boolean finishFromApp(ActivityRecord r, int resultCode, Intent resultData, int finishTask) {
         List<ActivityRecord> task = new ArrayList<>();
+        Intent removedBase = null;
         synchronized (this) {
             if (isActivityRetired(r)) return false;
             // Public Activity.finishAndRemoveTask uses WITH_ROOT_ACTIVITY (1).
@@ -6026,26 +7063,43 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     || finishTask == android.app.Activity.FINISH_TASK_WITH_ROOT_ACTIVITY
                             && isTaskRoot(r);
             if (wholeTask) {
+                boolean live = false;
                 for (int i = mActivities.size() - 1; i >= 0; i--) {
                     ActivityRecord candidate = mActivities.get(i);
-                    if (candidate.taskId == r.taskId) task.add(candidate);
+                    if (candidate.taskId == r.taskId) {
+                        task.add(candidate);
+                        live |= !candidate.finishing;
+                    }
                 }
+                // A task already being removed (a second X, finishAndRemoveTask after
+                // Back) is not removed again: its services were told once.
+                if (live) removedBase = removedTaskBaseLocked(r.taskId);
             }
         }
-        return task.isEmpty() ? finishFromApp(r, resultCode, resultData)
-                // AOSP task removal ignores the caller's success result/data and
-                // cancels outstanding results while removing its activities.
-                : finishTogether(r, task, "finish-task", android.app.Activity.RESULT_CANCELED, null);
+        if (task.isEmpty()) return finishFromApp(r, resultCode, resultData);
+        // AOSP task removal ignores the caller's success result/data and
+        // cancels outstanding results while removing its activities.
+        boolean removed = finishTogether(r, task, "finish-task", android.app.Activity.RESULT_CANCELED, null);
+        // Activity.finishAndRemoveTask (the window's X) removes the task, as
+        // ActivityClientController's removeTask does.
+        if (removed) cleanUpServicesForRemovedTask(removedBase);
+        return removed;
     }
 
     boolean finishAffinity(ActivityRecord r) {
         List<ActivityRecord> matching = new ArrayList<>();
         synchronized (this) {
             if (isActivityRetired(r)) return false;
+            String affinity = r.info.taskAffinity;
+            int uid = r.info.applicationInfo.uid;
             for (int i = mActivities.indexOf(r); i >= 0; i--) {
                 ActivityRecord candidate = mActivities.get(i);
                 if (candidate.taskId != r.taskId || candidate.state == State.DESTROYED) continue;
-                if (!java.util.Objects.equals(candidate.info.taskAffinity, r.info.taskAffinity)) break;
+                // AOSP qualifies non-null affinities with their owning UID.
+                if (!java.util.Objects.equals(candidate.info.taskAffinity, affinity)
+                        || affinity != null && candidate.info.applicationInfo.uid != uid) {
+                    break;
+                }
                 matching.add(candidate);
             }
         }
@@ -6068,17 +7122,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     /** State captured before any lifecycle transaction can reenter the service. */
     private static final class PendingFinish {
         final ActivityRecord activity;
-        final int resultCode;
-        final Intent resultData;
-        final ActivityCallerState.Snapshot resultCaller;
+        final PreparedActivityResult result;
+        PublishedGrants grants;
+        boolean deliverResult;
         Runnable accountCompletion;
 
-        PendingFinish(ActivityRecord activity, int resultCode, Intent resultData,
-                ActivityCallerState.Snapshot resultCaller) {
+        PendingFinish(ActivityRecord activity, PreparedActivityResult result) {
             this.activity = activity;
-            this.resultCode = resultCode;
-            this.resultData = resultData;
-            this.resultCaller = resultCaller;
+            this.result = result;
         }
     }
 
@@ -6088,56 +7139,64 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
      * member of the group. Result capture still happens outside the lifecycle monitor.
      */
     private boolean finishTogether(ActivityRecord source, List<ActivityRecord> selected,
-            String reason, int resultCode, Intent resultData) {
-        return finishTogether(source, selected, reason, resultCode, resultData, () -> true);
+            String reason, int resultCode, PreparedActivityResult sourceResult) {
+        return finishTogether(source, selected, reason, resultCode, sourceResult, () -> true);
     }
 
     private boolean finishTogether(ActivityRecord source, List<ActivityRecord> selected,
-            String reason, int resultCode, Intent resultData,
+            String reason, int resultCode, PreparedActivityResult sourceResult,
             java.util.function.BooleanSupplier allowedAtCommit) {
         List<PendingFinish> prepared = new ArrayList<>();
         synchronized (mPm) {
             for (ActivityRecord r : selected) {
                 int code = r == source ? resultCode : android.app.Activity.RESULT_CANCELED;
-                Intent data = r == source ? resultData : null;
-                ActivityRecord resultTarget = r.resultTo;
-                if (resultTarget != null) data = normalizeMicrogCredentialResult(r.info.packageName,
-                        r.info.name, resultTarget.info.name, code, data);
-                ActivityCallerState.Snapshot caller = r.resultTo == null || !activityCodeCurrent(r)
-                        ? null : ActivityCallerState.capture(new ActivityCallerState.Origin(r.targetCode,
-                                r.info.applicationInfo.uid, r.info.packageName, false, false),
-                                data, mAm.uriGrants());
-                prepared.add(new PendingFinish(r, code, data, caller));
+                PreparedActivityResult result = r == source && sourceResult != null
+                        ? sourceResult : prepareActivityResult(r, code, null);
+                prepared.add(new PendingFinish(r, result));
+            }
+        }
+        // Publish URI grants before the lifecycle monitor (lock order: mPm, then this).
+        for (PendingFinish pending : prepared) {
+            if (pending.result != null && !selected.contains(pending.result.recipient)) {
+                pending.grants = publishActivityResultGrants(pending.activity, pending.result);
             }
         }
         List<PendingFinish> accepted = new ArrayList<>();
-        Map<ActivityRecord, List<ResultInfo>> immediateResults = new java.util.LinkedHashMap<>();
+        Set<ActivityRecord> immediateResults = new java.util.LinkedHashSet<>();
+        try {
         synchronized (this) {
             if (isActivityRetired(source) || !allowedAtCommit.getAsBoolean()) return false;
             for (PendingFinish pending : prepared) {
                 ActivityRecord r = pending.activity;
                 if (isActivityRetired(r) || r.finishing) continue;
-                r.finishing = true;
-                pending.accountCompletion = r.accountCompletion;
-                r.accountCompletion = null;
+                // The only result with data is the source's. Accept it, with its
+                // published grants, before marking any of the selected activities.
+                pending.deliverResult = pending.result != null
+                        && !selected.contains(pending.result.recipient)
+                        && acceptActivityResultLocked(r, pending.result, pending.grants);
                 accepted.add(pending);
             }
             for (PendingFinish pending : accepted) {
                 ActivityRecord r = pending.activity;
+                r.finishing = true;
+                pending.accountCompletion = r.accountCompletion;
+                r.accountCompletion = null;
+            }
+            for (PendingFinish pending : accepted) {
+                ActivityRecord r = pending.activity;
                 updateRotationLocked(r.taskId);
-                ActivityRecord recipient = r.resultTo;
-                if (pending.resultCaller != null && !isActivityRetired(recipient) && !recipient.finishing) {
-                    IBinder callerToken = new Binder("Activity result caller");
-                    recipient.callerState.add(callerToken, pending.resultCaller);
-                    recipient.pendingResults.add(new PendingActivityResult(r,
-                            pending.resultCode, pending.resultData, callerToken));
-                    if (recipient.state == State.RESUMED && recipient.app != null) {
-                        immediateResults.computeIfAbsent(recipient, ignored -> new ArrayList<>())
-                                .addAll(takeResults(recipient));
-                    }
+                if (pending.deliverResult) {
+                    ActivityRecord recipient = pending.result.recipient;
+                    queueActivityResultLocked(r, pending.result);
+                    if (recipient.state == State.RESUMED) immediateResults.add(recipient);
                 }
             }
             if (!accepted.isEmpty()) notifyTaskStackChangedLocked();
+        }
+        } finally {
+            for (PendingFinish pending : prepared) {
+                if (!pending.deliverResult) revokeActivityResultGrants(pending.grants);
+            }
         }
         for (PendingFinish pending : accepted) {
             if (pending.accountCompletion != null) {
@@ -6148,19 +7207,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             }
         }
         updateTopResumed();
-        for (Map.Entry<ActivityRecord, List<ResultInfo>> entry : immediateResults.entrySet()) {
-            ActivityRecord recipient = entry.getKey();
-            synchronized (this) {
-                if (isActivityRetired(recipient) || recipient.finishing) continue;
-                if (recipient.state != State.RESUMED || recipient.app == null) {
-                    recipient.pendingResults.addAll(0, entry.getValue());
-                    continue;
-                }
-            }
-            ClientTransaction transaction = new ClientTransaction(recipient.app.thread);
-            transaction.addTransactionItem(new ActivityResultItem(recipient.token, entry.getValue()));
-            schedule(recipient, transaction, "ActivityResultItem");
-        }
+        for (ActivityRecord recipient : immediateResults) dispatchResumedResults(recipient);
         for (PendingFinish pending : accepted) {
             SystemServer.log("finishing " + pending.activity.name() + " (" + reason + ")");
             completeFinish(pending.activity);
@@ -6168,41 +7215,175 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         return true;
     }
 
-    private boolean finish(ActivityRecord r, String reason, int resultCode, Intent resultData,
-            boolean requireCurrentCode) {
-        ActivityRecord resultTarget = r.resultTo;
-        if (resultTarget != null) resultData = normalizeMicrogCredentialResult(r.info.packageName,
-                r.info.name, resultTarget.info.name, resultCode, resultData);
-        final ActivityCallerState.Snapshot resultCaller;
-        synchronized (mPm) {
-            // Compute before taking the lifecycle monitor. URI grants and provider
-            // permissions have their own locks; result delivery must not invert them.
-            resultCaller = r.resultTo == null || !activityCodeCurrent(r) ? null
-                    : ActivityCallerState.capture(new ActivityCallerState.Origin(r.targetCode,
-                            r.info.applicationInfo.uid, r.info.packageName, false, false),
-                            resultData, mAm.uriGrants());
-        }
+    private void dispatchResumedResults(ActivityRecord recipient) {
+        final ProcessRecord app;
+        final List<ResultInfo> results;
         synchronized (this) {
-            if (!mActivities.contains(r) || r.state == State.DESTROYED
-                    || requireCurrentCode && !activityCodeCurrent(r)) return false;
-            if (r.finishing) return true;
-            r.finishing = true;
-            accountActivityFinished(r);
-            // The activity below may ask for another orientation (it gets the configuration
-            // as it resumes).
-            updateRotationLocked(r.taskId);
-            if (resultCaller != null && activityCodeCurrent(r) && r.resultTo != null
-                    && mActivities.contains(r.resultTo) && activityCodeCurrent(r.resultTo)
-                    && r.resultTo.state != State.DESTROYED && !r.resultTo.finishing) {
-                IBinder callerToken = new Binder("Activity result caller");
-                r.resultTo.callerState.add(callerToken, resultCaller);
-                r.resultTo.pendingResults.add(new PendingActivityResult(r,
-                        resultCode, resultData, callerToken));
+            app = recipient.app;
+            if (isActivityRetired(recipient) || recipient.finishing || recipient.state != State.RESUMED
+                    || app == null || app.thread == null || app.dead || app.exiting || app.pidSuperseded) return;
+            results = takeResults(recipient);
+        }
+        if (results == null) return;
+        ClientTransaction transaction = new ClientTransaction(app.thread);
+        transaction.addTransactionItem(new ActivityResultItem(recipient.token, results));
+        if (!schedule(app, recipient, transaction, "ActivityResultItem")) {
+            synchronized (this) {
+                // The restored record still owns these results after a failed
+                // transaction. Keep them ahead of any newer pending results.
+                if (!isActivityRetired(recipient) && !recipient.finishing) {
+                    recipient.pendingResults.addAll(0, results);
+                }
             }
         }
+    }
+
+    private record PreparedActivityResult(ActivityRecord recipient, int code, Intent data,
+            ActivityCallerState.Snapshot caller, List<UriGrants.Grant> grants) {}
+
+    private PreparedActivityResult prepareActivityResult(ActivityRecord source, int code, Intent data) {
+        ActivityRecord recipient = source.resultTo;
+        if (recipient == null) return null;
+        data = normalizeMicrogCredentialResult(source.info.packageName,
+                source.info.name, recipient.info.name, code, data);
+        // Validate every URI before changing the activity lifecycle. Keep the
+        // package generation used for grant preparation and caller history aligned.
+        synchronized (mPm) {
+            if (!activityCodeCurrent(source) || !activityCodeCurrent(recipient)) return null;
+            UriGrants grants = mAm.uriGrants();
+            int uid = source.targetCode.uid();
+            List<UriGrants.Grant> needed = grants.prepareIntent(uid, recipient.info.packageName, data);
+            ActivityCallerState.Snapshot caller = ActivityCallerState.capture(
+                    new ActivityCallerState.Origin(source.targetCode, uid, source.info.packageName,
+                            false, false), data, grants);
+            return new PreparedActivityResult(recipient, code, data, caller, needed);
+        }
+    }
+
+    /** A result's published URI grants: {@code owner} null when none; {@code refused} when not published. */
+    private record PublishedGrants(IBinder owner, boolean refused) {
+        static final PublishedGrants NONE = new PublishedGrants(null, false);
+        static final PublishedGrants REFUSED = new PublishedGrants(null, true);
+    }
+
+    /**
+     * Called without this monitor. The batch gets its own owner, which the receiving record
+     * keeps once the result is accepted (revoked with the record), or which is revoked when
+     * the commit is refused ({@link #revokeActivityResultGrants}).
+     */
+    private PublishedGrants publishActivityResultGrants(ActivityRecord source, PreparedActivityResult result) {
+        if (result == null || result.grants.isEmpty()) return PublishedGrants.NONE;
+        IBinder owner = new Binder("Activity result URI grants");
+        synchronized (mPm) {
+            if (!activityCodeCurrent(source) || !activityCodeCurrent(result.recipient)) return PublishedGrants.REFUSED;
+            try {
+                mAm.uriGrants().publish(owner, result.grants);
+            } catch (SecurityException retired) {
+                SystemServer.log("Activity result URI grants refused: " + retired.getMessage());
+                return PublishedGrants.REFUSED;
+            }
+        }
+        return new PublishedGrants(owner, false);
+    }
+
+    /**
+     * Called without this monitor: publishes a prepared batch under a staging owner, which a
+     * commit moves to the receiving record ({@link UriGrants#transferOwner}) and a refusal
+     * revokes. A refused publication (a retired participant) throws SecurityException.
+     */
+    private PublishedGrants publishUriGrants(List<UriGrants.Grant> grants, String name) {
+        if (grants == null || grants.isEmpty()) return PublishedGrants.NONE;
+        IBinder owner = new Binder(name);
+        mAm.uriGrants().publish(owner, grants);
+        return new PublishedGrants(owner, false);
+    }
+
+    /** A start's published intent grants, or the refusal to rethrow where they are delivered. */
+    private record StartGrants(PublishedGrants published, SecurityException refusal) {}
+
+    /** Called without this monitor. */
+    private StartGrants publishStartGrants(List<UriGrants.Grant> grants) {
+        try {
+            return new StartGrants(publishUriGrants(grants, "Activity start URI grants"), null);
+        } catch (SecurityException refusal) {
+            return new StartGrants(PublishedGrants.REFUSED, refusal);
+        }
+    }
+
+    /**
+     * Guarded by this: the record receiving the start's intent becomes the owner of its grants
+     * (the grant table's monitor only, after this one). A refused publication fails the start
+     * here, where it is delivered, as when it was published here.
+     */
+    private boolean keepStartGrantsLocked(ActivityRecord receiver, StartGrants grants) {
+        if (grants.refusal() != null) {
+            throw new SecurityException(grants.refusal().getMessage(), grants.refusal());
+        }
+        if (grants.published().owner() != null) {
+            mAm.uriGrants().transferOwner(grants.published().owner(), receiver.token);
+        }
+        return true;
+    }
+
+    /** Guarded by this; never takes mPm (package currency is read without it). */
+    private boolean acceptActivityResultLocked(ActivityRecord source, PreparedActivityResult result,
+            PublishedGrants grants) {
+        if (result == null || grants == null || grants.refused() || source.resultTo != result.recipient
+                || !activityCodeCurrent(source) || !activityCodeCurrent(result.recipient)
+                || isActivityRetired(result.recipient) || result.recipient.finishing) return false;
+        // The receiving record owns the whole batch, even when delivery
+        // waits for it to resume or attach to a replacement process.
+        if (grants.owner() != null) result.recipient.resultGrantOwners.add(grants.owner());
+        return true;
+    }
+
+    private void revokeActivityResultGrants(PublishedGrants grants) {
+        if (grants != null && grants.owner() != null && mAm != null && mAm.uriGrants() != null) {
+            mAm.uriGrants().revokeByOwner(grants.owner());
+        }
+    }
+
+    /** The record's own grants and the grants of results it accepted. */
+    private void revokeActivityGrants(ActivityRecord r) {
+        if (mAm == null || mAm.uriGrants() == null) return;
+        if (r.token != null) mAm.uriGrants().revokeByOwner(r.token);
+        for (IBinder owner : r.resultGrantOwners) mAm.uriGrants().revokeByOwner(owner);
+        r.resultGrantOwners.clear();
+    }
+
+    private static void queueActivityResultLocked(ActivityRecord source, PreparedActivityResult result) {
+        IBinder callerToken = new Binder("Activity result caller");
+        result.recipient.callerState.add(callerToken, result.caller);
+        result.recipient.pendingResults.add(new PendingActivityResult(source,
+                result.code, result.data, callerToken));
+    }
+
+    private boolean finish(ActivityRecord r, String reason, int resultCode, Intent resultData,
+            boolean requireCurrentCode) {
+        PreparedActivityResult result = prepareActivityResult(r, resultCode, resultData);
+        // Publish URI grants before the lifecycle monitor (lock order: mPm, then this).
+        PublishedGrants grants = publishActivityResultGrants(r, result);
+        boolean delivered = false;
+        try {
+            synchronized (this) {
+                if (!mActivities.contains(r) || r.state == State.DESTROYED
+                        || requireCurrentCode && !activityCodeCurrent(r)) return false;
+                if (r.finishing) return true;
+                if (acceptActivityResultLocked(r, result, grants)) {
+                    queueActivityResultLocked(r, result);
+                    delivered = true;
+                }
+                r.finishing = true;
+                accountActivityFinished(r);
+                // The activity below may ask for another orientation (it gets the configuration
+                // as it resumes).
+                updateRotationLocked(r.taskId);
+            }
+        } finally {
+            if (!delivered) revokeActivityResultGrants(grants);
+        }
         SystemServer.log("finishing " + r.name() + " (" + reason + ")"
-                + (resultTarget != null ? ", result " + resultCode + " to " + resultTarget.name()
-                        : ""));
+                + (result != null ? ", result " + resultCode + " to " + result.recipient.name() : ""));
         updateTopResumed();
         completeFinish(r);
         return true;
@@ -6235,6 +7416,33 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 return;
             default:
                 return;  // on its way
+        }
+    }
+
+    /** Select whether Up navigation should build its parent stack in another task. */
+    boolean shouldUpRecreateTask(ActivityRecord activity, String destinationAffinity) {
+        synchronized (this) {
+            if (isActivityRetired(activity) || activity.finishing) return false;
+            // Task.shouldUpRecreateTaskLocked: a null destination affinity never matches a task.
+            if (destinationAffinity == null) return true;
+            AppTaskRecord task = mAppTasks.get(activity.taskId);
+            if (task == null || !task.available(mPm)) return false;
+            int uid = activity.targetCode.uid();
+            if (!task.matchesAffinity(uid, destinationAffinity)) return true;
+            if (!task.baseIntent.isDocument() || rootOf(task.id) != activity) return false;
+
+            // A document root can finish into a preceding task of the same
+            // affinity. A manually minimized window will not take its place.
+            for (int i = mTaskOrder.indexOf(task.id) - 1; i >= 0; i--) {
+                int behindId = mTaskOrder.get(i);
+                if (mHiddenTasks.contains(behindId) && !mAppHiddenTasks.contains(behindId)) continue;
+                AppTaskRecord behind = mAppTasks.get(behindId);
+                if (behind != null && behind.available(mPm) && rootOf(behindId) != null) {
+                    return !behind.matchesAffinity(uid, destinationAffinity);
+                }
+            }
+            // As Android when no task is behind the document: finish into what is there.
+            return false;
         }
     }
 
@@ -6271,6 +7479,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         SystemServer.log("navigateUpTo " + dest.flattenToShortString() + " from " + r.name()
                 + (parent != null ? ": back to it in task " + r.taskId
                         : ": not in task " + r.taskId + ", starting it there"));
+        PreparedActivityResult upResult = prepareActivityResult(r, resultCode, resultData);
         if (parent == null) {
             Intent up = new Intent(destIntent);
             up.setComponent(dest);
@@ -6292,10 +7501,25 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             if (result != ActivityManager.START_SUCCESS) return false;
         }
         if (isActivityRetired(r)) return false;
-        return finishTogether(r, above, "navigateUpTo", resultCode, resultData);
+        return finishTogether(r, above, "navigateUpTo", resultCode, upResult);
     }
 
     private void stop(ActivityRecord r) {
+        boolean finishNoHistory;
+        synchronized (this) {
+            finishNoHistory = !r.finishing
+                    && ((r.intent.getFlags() & Intent.FLAG_ACTIVITY_NO_HISTORY) != 0
+                        || (r.info.flags & ActivityInfo.FLAG_NO_HISTORY) != 0)
+                    && !isVisible(r);
+        }
+        if (finishNoHistory) {
+            // A no-history activity that becomes invisible leaves the task while
+            // its client completes stop and destroy. Recheck visibility before
+            // committing in case the user brought it back in the meantime.
+            finishTogether(r, List.of(r), "stop-no-history", android.app.Activity.RESULT_CANCELED, null,
+                    () -> !r.finishing && !isVisible(r));
+            return;
+        }
         if (r.app == null || r.app.thread == null) {
             synchronized (this) {
                 r.state = State.STOPPED;
@@ -6359,6 +7583,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         List<ActivityRecord> released = new ArrayList<>();
         synchronized (this) {
             recordUsage(r, ActivityUsageHistory.State.TERMINATED);
+            activityEnded(r);
             r.state = State.DESTROYED;
             accountActivityFinished(r);
             mActivities.remove(r);
@@ -6384,9 +7609,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             notifyAll();
         }
         updateTopResumed();
-        if (r.token != null && mAm != null && mAm.uriGrants() != null) {
-            mAm.uriGrants().revokeByOwner(r.token);
-        }
+        revokeActivityGrants(r);
         for (ActivityRecord child : released) realStartActivity(child);
         realizeTaskHistory(r.taskId);
         maybeExit(check);
@@ -6839,7 +8062,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                     case PAUSING:
                         // A task may be restored before its move-to-back pause
                         // completes. Resume it on that acknowledgement.
-                        if (requiredTask != null || fromLaunch) {
+                        if (wasHidden || requiredTask != null || fromLaunch) {
                             top.resumeAfterPause = true;
                         } else {
                             if (!wasHidden && !refocused) return;
@@ -6908,11 +8131,9 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         synchronized (this) {
             // Covered launches acknowledge the PauseActivityItem actually sent;
             // an already started visible activity may also acknowledge a pause.
-            if (r.app != null && !r.app.dead && (r.state == State.PAUSING
-                    || r.state == State.STARTED
-                    || r.state == State.LAUNCHING && r.launchingPaused)) {
-                recordUsage(r, ActivityUsageHistory.State.PAUSED);
-            }
+            if (r.state != State.PAUSING && r.state != State.STARTED
+                    && (r.state != State.LAUNCHING || !r.launchingPaused)) return;
+            if (r.app != null && !r.app.dead) recordUsage(r, ActivityUsageHistory.State.PAUSED);
             r.launchingPaused = false;
             r.state = State.PAUSED;
             noteShortcutForeground(null, 0);
@@ -7015,16 +8236,15 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     void activityStopped(ActivityRecord r, Bundle savedState, PersistableBundle persistentState) {
         boolean destroy;
         synchronized (this) {
+            // The client can report a stop after the server has already scheduled a resume.
+            // Like ActivityRecord.activityStopped, only finish and save the outstanding stop.
+            if (r.state != State.STOPPING) return;
             // Null reports include stop timeouts, not a newly committed snapshot.
             if (savedState != null) r.savedState = savedState;
             if (persistentState != null) r.persistentState = persistentState;
-            // A resume may have been scheduled after the stop (the activity in front
-            // finished first): it stays on its way to the front.
-            if (r.state == State.STOPPING) {
-                if (r.app != null && !r.app.dead) recordUsage(r, ActivityUsageHistory.State.STOPPED);
-                r.state = State.STOPPED;
-                noteShortcutForeground(null, 0);
-            }
+            if (r.app != null && !r.app.dead) recordUsage(r, ActivityUsageHistory.State.STOPPED);
+            r.state = State.STOPPED;
+            noteShortcutForeground(null, 0);
             destroy = r.finishing;
             notifyAll();
         }
@@ -7120,9 +8340,11 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
      */
     private String configurationItem(ActivityRecord r, ClientTransaction t,
             List<ResultInfo> results) {
-        // One configuration for both tracks: the package's (locales, formats: locale track)
-        // with the task's size override (a resized window: lifecycle track).
-        Configuration global = LocaleManagerService.configurationFor(r.info.packageName);
+        return configurationItem(r, t, results, LocaleManagerService.configurationFor(r.info.packageName));
+    }
+
+    private String configurationItem(ActivityRecord r, ClientTransaction t,
+            List<ResultInfo> results, Configuration global) {
         Configuration config;
         Rect task;
         int rotation;

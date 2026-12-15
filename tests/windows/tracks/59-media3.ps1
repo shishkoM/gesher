@@ -16,7 +16,7 @@ $captureProbe = Join-Path $Dir 'media_probe-media-capture-test.exe'
 $captureRuntime = Join-Path $Dir 'dalvikvm-media-capture-test.exe'
 Remove-Item Env:GESHER_AUDIO_SOURCE -ErrorAction SilentlyContinue
 CheckTimed 'media3: actual WASAPI packet and disconnect status contracts' "$Dir/capture_wasapi_contract_test.exe" @() @('WASAPI capture contracts:') 20
-foreach ($case in @('missing', 'start-fails', 'disconnect', 'stop-race', 'release-race', 'reentrant', 'event-signal', 'event-command', 'event-wake', 'last-owner', 'stale-peer', 'fixture-env',
+foreach ($case in @('missing', 'start-fails', 'disconnect', 'stop-race', 'release-race', 'reentrant', 'event-signal', 'event-command', 'event-wake', 'last-owner', 'stale-peer', 'fixture-env', 'record-op',
                     'opensl-missing', 'opensl-permission', 'opensl-descriptors', 'opensl-start', 'opensl-disconnect', 'recorder-start', 'recorder-disconnect', 'jni-read')) {
   CheckTimed "media3: unavailable/disconnected capture contract ($case)" "$Dir/capture_failure_contract_test.exe" @($case) @("capture failure ${case}:") 20
 }
@@ -247,6 +247,7 @@ if (Test-Path "$Dir/recordapp.apk") {
   # Single process.
   $recOut = Invoke-FixtureProcess $captureRuntime ($dvmRecTrace + @('com.gesher.app.Main', (NoDrive "$Dir/recordapp.apk"))) 600 $recordIdentity
   $recCode = $LASTEXITCODE
+  [IO.File]::WriteAllText((Join-Path $m3Tmp 'record-single.txt'), $recOut)
   Write-Host "INFO  media3: $((($recOut -split "`n") | Where-Object { $_ -match 'GesherMedia.*(encoders:|capture:)|RecordTest codec list encoders' } | Select-Object -First 4 | ForEach-Object { $_.Trim() }) -join '; ')"
   RecordChecks 'single process' $recOut $recCode
 
@@ -259,7 +260,8 @@ if (Test-Path "$Dir/recordapp.apk") {
     Check 'media3: a live AVC encoder changes output rate and requests sync frames while preserving metrics and stream continuity' {
       $global:LASTEXITCODE = $codecCode
       $codecOut
-    } @('RecordTest codec controls: live AVC rate and sync controls, ordered output, surface retirement, isolated metrics, and lifecycle passed')
+    } @('RecordTest codec profiles: Baseline and Constrained Baseline selected and encoded, unsupported AVC profiles rejected',
+        'RecordTest codec controls: live AVC rate and sync controls, ordered output, surface retirement, isolated metrics, and lifecycle passed')
   } finally {
     [Environment]::SetEnvironmentVariable('GESHER_VIDEO_ENCODERS', $savedVideoEncoders)
     Remove-Item Env:GESHER_TEST_CODEC_CONTROLS -ErrorAction SilentlyContinue
@@ -267,22 +269,34 @@ if (Test-Path "$Dir/recordapp.apk") {
 
   # The Gesher device: the app in a process of its own (logs/com.gesher.recordapp.log), its
   # environment the device's (GESHER_AUDIO_SOURCE, GESHER_CAMERA_TEST).
-  $env:GESHER_AUDIO_CAPTURE = Join-Path $m3Tmp 'out-device'
-  New-Item -ItemType Directory -Force $env:GESHER_AUDIO_CAPTURE | Out-Null
   $launcherRec = $dvmRecTrace + 'com.gesher.app.Launcher'
   $null = & $captureRuntime @($launcherRec + 'shutdown') 2>&1 | Out-String
-  $recordInstall = RunTimed $captureRuntime ($launcherRec + @('install', (NoDrive "$Dir/recordapp.apk"))) 180
-  if ($LASTEXITCODE -ne 0) { throw "Record fixture installation prerequisite failed: $recordInstall" }
-  $null = Grant-FixturePermissions $captureRuntime $dvmRec (NoDrive "$Dir/services-tests.dex") `
-    (NoDrive "$Dir/recordapp.apk") 'com.gesher.recordapp' @('android.permission.CAMERA', 'android.permission.RECORD_AUDIO') `
-    -Installed -ExpectedUid $recordUid
-  $recordDeviceLog = Join-Path $root 'logs/com.gesher.recordapp.log'
-  if (Test-Path -LiteralPath $recordDeviceLog) { Remove-Item -LiteralPath $recordDeviceLog -Force }
-  $devOut = & $captureRuntime @($launcherRec + 'launch', (NoDrive "$Dir/recordapp.apk"), '--headless', '--keep-task') 2>&1 | Out-String
-  $devCode = $LASTEXITCODE
-  $devOut += "`n" + (Get-Content -LiteralPath $recordDeviceLog -Raw -ErrorAction SilentlyContinue)
-  RecordChecks 'Gesher device' $devOut $devCode
-  $null = & $captureRuntime @($launcherRec + 'shutdown') 2>&1 | Out-String
+  # Stage the same fixture PCM inside the read-only runtime tree. The child
+  # can write captures only in its app data, not the runner's artifacts.
+  $deviceMic = Join-Path $root 'system/etc/gesher-media3-mic.wav'
+  New-Item -ItemType Directory -Force (Split-Path -Parent $deviceMic) | Out-Null
+  Copy-Item -LiteralPath $micWav -Destination $deviceMic
+  $env:GESHER_AUDIO_SOURCE = $deviceMic
+  $env:GESHER_AUDIO_CAPTURE = Join-Path $root 'data/data/com.gesher.recordapp/fixture-capture'
+  New-Item -ItemType Directory -Force $env:GESHER_AUDIO_CAPTURE | Out-Null
+  try {
+    $recordInstall = RunTimed $captureRuntime ($launcherRec + @('install', (NoDrive "$Dir/recordapp.apk"))) 180
+    if ($LASTEXITCODE -ne 0) { throw "Record fixture installation prerequisite failed: $recordInstall" }
+    $null = Grant-FixturePermissions $captureRuntime $dvmRec (NoDrive "$Dir/services-tests.dex") `
+      (NoDrive "$Dir/recordapp.apk") 'com.gesher.recordapp' @('android.permission.CAMERA', 'android.permission.RECORD_AUDIO') `
+      -Installed -ExpectedUid $recordUid
+    $recordDeviceLog = Join-Path $root 'logs/com.gesher.recordapp.log'
+    if (Test-Path -LiteralPath $recordDeviceLog) { Remove-Item -LiteralPath $recordDeviceLog -Force }
+    $devOut = & $captureRuntime @($launcherRec + 'launch', (NoDrive "$Dir/recordapp.apk"), '--window', '--keep-task') 2>&1 | Out-String
+    $devCode = $LASTEXITCODE
+    $devOut += "`n" + (Get-Content -LiteralPath $recordDeviceLog -Raw -ErrorAction SilentlyContinue)
+    [IO.File]::WriteAllText((Join-Path $m3Tmp 'record-device.txt'), $devOut)
+    RecordChecks 'Gesher device' $devOut $devCode
+  } finally {
+    $null = & $captureRuntime @($launcherRec + 'shutdown') 2>&1 | Out-String
+    $env:GESHER_AUDIO_SOURCE = $micWav
+    Remove-Item -LiteralPath $deviceMic -ErrorAction SilentlyContinue
+  }
   Remove-Item Env:GESHER_CAMERA_TEST, Env:GESHER_AUDIO_CAPTURE, Env:GESHER_MEDIA_TRACE_RECORD -ErrorAction SilentlyContinue
 
   # A real EGL producer keeps the same connection while two AVC codecs and a

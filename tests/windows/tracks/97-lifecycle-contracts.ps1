@@ -9,6 +9,8 @@ foreach ($fixture in @(
      Label = 'network callback identity, timeout retirement, Binder and Handler' },
   @{ Main = 'WebMessagePortContractTest'; Markers = @('WebMessagePort contracts:', ' checks, 0 failures');
      Label = 'message port ownership, queued delivery and real Handler lifecycle' },
+  @{ Main = 'MediaStoreThumbnailContractTest'; Markers = @('MediaStoreThumbnailContractTest all passed: image, video, cancellation');
+     Label = 'MediaStore image and video thumbnails through ContentResolver' },
   @{ Main = 'CodecLifecycleContractTest'; Markers = @('CodecLifecycleContractTest:', ' checks passed; native=true');
      Label = 'MediaCodec retained operations and bounded release interruption' }
 )) {
@@ -33,12 +35,16 @@ foreach ($fixture in @(
      Label = 'kernel pipe admission, cancellation, aliases and truthful unsupported operations' },
   @{ Exe = 'pipe_native_process_test.exe'; Markers = @('pipe native process contracts:', ' checks, 0 failures');
      Label = 'native peer lifetime, shared process admission and external sync/async pipe I/O' },
+  @{ Exe = 'pipe_writers_contract_test.exe'; Markers = @('pipe writer contracts:', ' checks, 0 failures');
+     Label = 'PIPE_BUF atomicity across threads and processes, backpressure, F_SETPIPE_SZ and writer/reader lifetime' },
   @{ Exe = 'fifo_windows_test.exe'; Markers = @('fifo-windows:', ' assertions, 0 failures');
      Label = 'POSIX FIFOs: cross-process rendezvous, inheritance, atomic writes and peer exit' },
   @{ Exe = 'revocable_file_test.exe'; Markers = @('revocable Windows contracts:', ' checks, 0 failures');
      Label = 'revocable descriptor aliases, in-flight I/O barrier and bounded native resources' },
   @{ Exe = 'ofd_spawn_test.exe'; Markers = @('OFD Windows spawn:', ' checks, 0 failures');
      Label = 'actual importer discovery, shared file descriptions and native PE interoperability' },
+  @{ Exe = 'gesher_usb_block_guest_test.exe'; Markers = @('USB guest block fixture passed');
+     Label = 'USB block POSIX paths and revocation with an isolated broker peer' },
   @{ Exe = 'media_input_surface_callback_test.exe'; Markers = @('input surface callback contracts:', ' checks, 0 failures');
      Label = 'actual QueueSurface callback admission and quiescent retirement' }
 )) {
