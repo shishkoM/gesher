@@ -77,9 +77,18 @@ public class RecordActivity extends Activity {
     static native String aaudioInputOverruns();
     static native String openslRecorder();
 
+    private boolean mScheduled;
+
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    protected void onResume() {
+        super.onResume();
+        if (!mScheduled) {
+            mScheduled = true;
+            getMainExecutor().execute(this::runSteps);
+        }
+    }
+
+    private void runSteps() {
         if ("1".equals(System.getenv("GESHER_TEST_CODEC_CONTROLS"))) {
             try {
                 CodecControlsTest.run();
@@ -90,8 +99,8 @@ public class RecordActivity extends Activity {
             }
             return;
         }
-        // The steps run here, in onCreate (callbacks come on threads of their own); then the
-        // activity finishes, which ends the run in both modes (single process, the device).
+        // Run after the foreground lifecycle is reported so the actual
+        // while-in-use camera policy is in effect. Callbacks use their own threads.
         {
             String[] steps = {"session", "devices", "audiorecord", "ndk", "codeclist", "aac", "opus", "h264",
                 "h264surface", "muxboth", "recorder", "recorderlimits", "recordersurface", "recordercamera",
@@ -1200,10 +1209,11 @@ public class RecordActivity extends Activity {
             throw new IllegalStateException("recorder camera: no completed frame for recording sequence "
                     + requestId + " within 10 seconds");
         }
-        // The test camera's picture: Y = x + y (at its own size: the recorder's 320x240 takes
-        // every other pixel of 640x480, so Y = 2 (x + y)), gray chroma, away from the square.
+        // The test camera's picture: Y = x + y at the size the device delivers. The recorder's
+        // 320x240 is one of the test camera's own media types, which the capture selects
+        // (#56 C01), so Y = x + y = 100 here; gray chroma, away from the square.
         Video v = decodeVideo(file, null, 60, 40);
-        boolean pattern = Math.abs(v.sampleY - 200) <= 16 && Math.abs(v.sampleU - 128) <= 12
+        boolean pattern = Math.abs(v.sampleY - 100) <= 16 && Math.abs(v.sampleU - 128) <= 12
                 && Math.abs(v.sampleV - 128) <= 12;
         say("recorder camera " + id + ": " + tracks(file) + "; video " + (v.frames >= 30 ? "30+" : String.valueOf(v.frames))
                 + " frames, ordered " + v.ordered + ", the test picture " + pattern + " (at 60,40: Y " + v.sampleY

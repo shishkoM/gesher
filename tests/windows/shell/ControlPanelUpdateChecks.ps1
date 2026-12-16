@@ -4,6 +4,7 @@
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 $PanelPath = [IO.Path]::GetFullPath($PanelPath)
 $UpdatePath = [IO.Path]::GetFullPath($UpdatePath)
 $packageDirectory = Split-Path -Parent $PanelPath
@@ -12,7 +13,7 @@ $packageDirectory = Split-Path -Parent $PanelPath
 # Run the actual state machine, renderer and asynchronous runspace plumbing.
 # Only network responses, installer execution and confirmation are fixtures.
 $tokens = $null; $parseErrors = $null
-$panelAst = [Management.Automation.Language.Parser]::ParseFile($PanelPath, [ref]$tokens, [ref]$parseErrors)
+$panelAst = [Management.Automation.Language.Parser]::ParseInput((Get-ControlCenterSource $PanelPath), [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 foreach ($function in $panelAst.FindAll({
     param($node)
@@ -78,6 +79,7 @@ function Reset-PanelUpdateFixture {
         DownloadDelay = 100; DownloadFailure = $false
         ValidationDelay = 100; InstallFailure = $false; InstallDelay = 500
         InstallExitCode = 0; InstalledVersion = '0.2.0'
+        DownloadRejected = ''; InstallRejected = ''; DownloadFailureText = ''
     }
     Save-FixtureConfiguration
     [IO.File]::WriteAllText((Join-Path $here 'gesher-version.ini'), "[Gesher]`nVersion=0.1.0`n")
@@ -106,10 +108,23 @@ function Receive-GesherUpdate($Release, $DestinationDirectory, [Threading.Cancel
         [IO.File]::WriteAllText($path, 'fixture bytes; never executed')
         Wait-Fixture $config.DownloadDelay $CancellationToken
         if ($config.DownloadFailure) { throw 'Fixture download failure' }
+        if ($config.DownloadFailureText) { throw ([Exception]::new($config.DownloadFailureText)) }
+        if ($config.DownloadRejected) {
+            $rejection = New-GesherUpdateProvenanceError $config.DownloadRejected 'fixture rejection'
+            # As Receive-GesherUpdate does: an unknown revocation status keeps the
+            # digest-verified file and hands it back with the rejection.
+            if ($config.DownloadRejected -ceq 'Revocation') {
+                $rejection.Data['GesherUpdateDownload'] = [pscustomobject]@{ Path = $path; Directory = $directory; Release = $Release }
+                throw $rejection
+            }
+            throw $rejection
+        }
         [pscustomobject]@{ Path = $path; Directory = $directory; Release = $Release }
     } catch {
-        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $directory -Force -ErrorAction SilentlyContinue
+        if ((Get-GesherUpdateProvenanceReason $_) -cne 'Revocation') {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $directory -Force -ErrorAction SilentlyContinue
+        }
         throw
     }
 }
@@ -117,6 +132,7 @@ function Start-GesherUpdateInstaller($Download, $InstallDirectory, [Threading.Ca
     $config = Get-Fixture
     Wait-Fixture $config.ValidationDelay $CancellationToken
     if ($config.InstallFailure) { throw 'Fixture process start failure' }
+    if ($config.InstallRejected) { throw (New-GesherUpdateProvenanceError $config.InstallRejected 'fixture rejection') }
     $CancellationToken.ThrowIfCancellationRequested()
     [IO.File]::WriteAllText((Join-Path $InstallDirectory 'gesher-version.ini'), "[Gesher]`nVersion=$($config.InstalledVersion)`n")
     [IO.File]::WriteAllText((Join-Path $InstallDirectory 'setup-started'), 'approved fixture setup')
@@ -274,6 +290,56 @@ try {
     Assert-Update ($script:UpdateState.Phase -eq 'Ready' -and -not $script:IsBusy -and (Test-Path $script:UpdateState.Download.Path)) 'Process-start failure prevented retry or left the dashboard busy'
     Request-PanelUpdateCancellation
 
+    # Provenance rejections name their reason and never stage or keep the installer.
+    foreach ($reason in 'Digest', 'Signature', 'Publisher', 'Unsigned') {
+        $expected = 'cp_update_rejected_' + $reason.ToLowerInvariant()
+        Reset-PanelUpdateFixture; Prepare-AvailableUpdate
+        $script:Fixture.DownloadRejected = $reason; Save-FixtureConfiguration
+        Start-PanelUpdateDownload; Drain-Worker; Invoke-PanelUpdateTick
+        Assert-Update ($script:UpdateState.Phase -eq 'Available' -and $script:UpdateState.StatusKey -ceq $expected -and $null -eq $script:UpdateState.Download) "Rejected download ($reason) was not reported or was staged"
+        Assert-Update ($script:Confirmations -eq 0 -and -not (Test-Path (Join-Path $here 'setup-started'))) "Rejected download ($reason) offered installation"
+        Assert-Update ($updateStatusText.Text -ceq (Get-GesherText $expected) -and $updateStatusText.ToolTip -match [regex]::Escape("($reason)")) "Rejected download ($reason) did not show its localized reason"
+        Assert-Update ((Get-GesherInstalledVersion $here) -ceq '0.1.0') "Rejected download ($reason) changed the installed version"
+
+        Reset-PanelUpdateFixture; Prepare-DownloadedUpdate
+        $download = $script:UpdateState.Download
+        $script:Fixture.InstallRejected = $reason; Save-FixtureConfiguration
+        $script:ApproveInstall = $true
+        Start-PanelUpdateInstallation; Drain-Worker
+        Assert-Update ($script:UpdateState.Phase -eq 'Available' -and $script:UpdateState.StatusKey -ceq $expected -and -not $script:IsBusy) "Rejected installer ($reason) was not reported"
+        Assert-Update ($null -eq $script:UpdateState.Download -and -not (Test-Path $download.Path) -and $null -eq $script:UpdateState.Installer) "Rejected installer ($reason) was kept or started"
+        Assert-Update ((Get-GesherInstalledVersion $here) -ceq '0.1.0') "Rejected installer ($reason) changed the installed version"
+    }
+
+    # An unknown revocation status is rejected but keeps the digest-verified file
+    # for a retry, without prompting to install it.
+    Reset-PanelUpdateFixture; Prepare-AvailableUpdate
+    $script:Fixture.DownloadRejected = 'Revocation'; Save-FixtureConfiguration
+    Start-PanelUpdateDownload; Drain-Worker; Invoke-PanelUpdateTick
+    $kept = $script:UpdateState.Download
+    Assert-Update ($script:UpdateState.Phase -eq 'Ready' -and $script:UpdateState.StatusKey -ceq 'cp_update_rejected_revocation' -and $kept -and (Test-Path $kept.Path)) 'Unknown revocation during download discarded the verified file or was not reported'
+    Assert-Update ($script:Confirmations -eq 0 -and -not $script:UpdateState.PromptPending -and -not (Test-Path (Join-Path $here 'setup-started'))) 'Unknown revocation prompted or started installation'
+    Assert-Update ($updateStatusText.Text -ceq (Get-GesherText 'cp_update_rejected_revocation') -and $btnInstallUpdate.Visibility -eq 'Visible') 'Unknown revocation did not offer a retry with its localized reason'
+    $script:Fixture.DownloadRejected = ''; $script:Fixture.InstallRejected = 'Revocation'; Save-FixtureConfiguration
+    $script:ApproveInstall = $true
+    Start-PanelUpdateInstallation; Drain-Worker
+    Assert-Update ($script:UpdateState.Phase -eq 'Ready' -and $script:UpdateState.StatusKey -ceq 'cp_update_rejected_revocation' -and -not $script:IsBusy) 'Unknown revocation at install was not reported'
+    Assert-Update ([object]::ReferenceEquals($kept, $script:UpdateState.Download) -and (Test-Path $kept.Path) -and $null -eq $script:UpdateState.Installer) 'Unknown revocation at install discarded the verified file or started setup'
+    Assert-Update ((Get-GesherInstalledVersion $here) -ceq '0.1.0') 'Unknown revocation changed the installed version'
+    $script:Fixture.InstallRejected = ''; Save-FixtureConfiguration
+    Start-PanelUpdateInstallation; Drain-Installer
+    Assert-Update ($script:UpdateState.Phase -eq 'Completed' -and -not (Test-Path $kept.Directory)) 'The retry after an unknown revocation did not install the kept file'
+    Reset-PanelUpdateFixture; Prepare-AvailableUpdate
+    $script:Fixture.DownloadRejected = 'Revocation'; Save-FixtureConfiguration
+    Start-PanelUpdateDownload; $kept = $null; Close-PanelUpdates; Complete-PanelUpdateWorker -Wait
+    Assert-Update ($null -eq $script:UpdateState.Download -and @(Get-ChildItem -LiteralPath (Join-Path $script:UpdateDirectory 'downloads') -Force).Count -eq 0) 'Closing the panel kept a download rejected for unknown revocation'
+
+    # Text containing a reason token, such as a server message, is an ordinary failure.
+    Reset-PanelUpdateFixture; Prepare-AvailableUpdate
+    $script:Fixture.DownloadFailureText = 'HTTP 500: Gesher update provenance check failed (Revocation): spoofed'; Save-FixtureConfiguration
+    Start-PanelUpdateDownload; Drain-Worker
+    Assert-Update ($script:UpdateState.StatusKey -ceq 'cp_update_download_failed' -and $null -eq $script:UpdateState.Download) 'Message text was treated as a provenance rejection'
+
     Reset-PanelUpdateFixture; Prepare-DownloadedUpdate
     $script:Fixture.ValidationDelay = 1500; Save-FixtureConfiguration
     $script:ApproveInstall = $true
@@ -297,13 +363,14 @@ try {
     Start-PanelUpdateCheck
     Assert-Update ($null -eq $script:UpdateState.Worker) 'A check started without recording its attempt'
 
-    # Construct the real WPF XAML in both languages. On short displays the outer
-    # viewport must let the actual application buttons scroll into view.
+    # Construct the real WPF XAML in both languages at the Android shell's default
+    # and minimum sizes. Settings > System update keeps its controls inside the
+    # viewport; on short displays Settings > Apps lets the app rows scroll into view.
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
         . (Join-Path $packageDirectory 'gesher-panel-view.ps1')
         foreach ($language in 'en', 'he') {
-            foreach ($size in @(@(920, 820), @(800, 600))) {
+            foreach ($size in @(@(412, 824), @(360, 580))) {
                 Reset-PanelUpdateFixture
                 $script:GesherUiLanguage = $language
                 $flowDirection = if ($language -eq 'he') { 'RightToLeft' } else { 'LeftToRight' }
@@ -334,20 +401,27 @@ try {
                     $exclusive = [IO.File]::Open($iconPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
                     $exclusive.Dispose()
                     Assert-Update ($window.Icon.IsFrozen) 'Window icon retained an installer-blocking stream or mutable image'
+                    . (Join-Path $PSScriptRoot 'ControlCenterPages.ps1') -Window $window -PanelSource (Get-ControlCenterSource $PanelPath)
                     $window.Show(); $window.UpdateLayout(); Update-PanelWindowLayout; $window.UpdateLayout()
                     Assert-Update ([string]$window.FlowDirection -eq $flowDirection) 'WPF window direction does not follow the UI language'
-                    Assert-Update ($applicationsSection.ActualHeight -ge 120) "Application area was squeezed out at $language $($size -join 'x')"
-                    $appList = $window.FindName('AppsList')
-                    Assert-Update ($appList.Template.FindName('AppsViewport', $appList).ViewportHeight -ge 36) 'The inner application viewport clipped every app row'
+                    Show-AndroidScreen 'updates'; $window.UpdateLayout()
                     foreach ($button in $btnCheckUpdate, $btnInstallUpdate, $automaticUpdateChecks) {
                         $bounds = $button.TransformToAncestor($panelScroll).TransformBounds([Windows.Rect]::new(0, 0, $button.ActualWidth, $button.ActualHeight))
                         Assert-Update ($button.ActualWidth -gt 0 -and $bounds.Left -ge -1 -and $bounds.Right -le $panelScroll.ViewportWidth + 1) 'Update controls overflowed the viewport horizontally'
                     }
+                    Show-AndroidScreen 'allapps'; $window.UpdateLayout()
+                    Assert-Update ($applicationsSection.ActualHeight -ge 120) "Application area was squeezed out at $language $($size -join 'x')"
+                    $appList = $window.FindName('AppsList')
+                    Assert-Update ($appList.Template.FindName('AppsViewport', $appList).ViewportHeight -ge 36) 'The inner application viewport clipped every app row'
                     $panelScroll.ScrollToEnd(); $window.UpdateLayout()
                     $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
                     $appList = $window.FindName('AppsList')
                     $position = $appList.TransformToAncestor($panelScroll).Transform([Windows.Point]::new(0, 0))
-                    Assert-Update ($appList.ActualHeight -gt 30 -and $position.Y -ge -1 -and $position.Y + $appList.ActualHeight -le $panelScroll.ViewportHeight + 1) 'Application controls could not be scrolled into the visible viewport'
+                    # Settings > Apps scrolls the list inside the page: after the page scrolls to its
+                    # end, at least one app row of the list is inside the visible viewport.
+                    $visibleTop = [Math]::Max(0, $position.Y)
+                    $visibleBottom = [Math]::Min($panelScroll.ViewportHeight, $position.Y + $appList.ActualHeight)
+                    Assert-Update ($appList.ActualHeight -gt 30 -and $visibleBottom - $visibleTop -ge 36) 'Application controls could not be scrolled into the visible viewport'
                 } finally { $window.Close() }
             }
         }

@@ -218,8 +218,6 @@ public final class PackageServiceQueriesTest {
         int unnamed = 0;
         for (FeatureInfo feature : list) {
             if (feature.name != null) {
-                require(!PackageManager.FEATURE_APP_WIDGETS.equals(feature.name),
-                        "Available features claim widget hosting without a host");
                 require(service.hasSystemFeature(feature.name, feature.version),
                         "Listed feature " + feature.name + " is not reported by hasSystemFeature");
                 continue;
@@ -272,6 +270,21 @@ public final class PackageServiceQueriesTest {
         require(service.hasSystemFeature(PackageManager.FEATURE_WEBVIEW, 0) == (webView != null),
                 "WebView feature disagrees with the WebView2 Runtime (" + webView + ")");
 
+        // The feature follows verifier capability, independently of current enrollment.
+        try {
+            Class<?> credential = Class.forName("com.gesher.server.DeviceCredential");
+            java.lang.reflect.Method system = credential.getDeclaredMethod("system");
+            java.lang.reflect.Method supported = credential.getDeclaredMethod("supported");
+            system.setAccessible(true);
+            supported.setAccessible(true);
+            boolean secureLockScreen = (Boolean) supported.invoke(system.invoke(null));
+            require(service.hasSystemFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN, 0)
+                            == secureLockScreen,
+                    "Secure lock screen feature disagrees with credential-verifier capability");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot query credential-verifier capability", e);
+        }
+
         int[] hardware;
         try {
             hardware = com.gesher.server.WindowsHost.hardwareSummary();
@@ -298,9 +311,15 @@ public final class PackageServiceQueriesTest {
                 + Integer.toHexString(PackageManagerService.glEsVersion()) + ", webview "
                 + webView + ", hardware " + Arrays.toString(hardware));
 
+        // App Widgets: AppWidgetService and Gesher Widgets (docs/app-widgets.md).
+        boolean widgetsListed = false;
+        for (FeatureInfo feature : list) {
+            widgetsListed |= PackageManager.FEATURE_APP_WIDGETS.equals(feature.name);
+        }
+        require(widgetsListed && service.hasSystemFeature(PackageManager.FEATURE_APP_WIDGETS, 0),
+                "App Widgets are implemented but not declared");
         // Never claimed: no backend implements them (docs/system-features.md).
         for (String absent : new String[] {
-                PackageManager.FEATURE_APP_WIDGETS,
                 PackageManager.FEATURE_OPENGLES_EXTENSION_PACK,
                 PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL,
                 PackageManager.FEATURE_VULKAN_HARDWARE_VERSION,
@@ -313,7 +332,6 @@ public final class PackageServiceQueriesTest {
                 PackageManager.FEATURE_CAMERA_FLASH,
                 PackageManager.FEATURE_USB_HOST,
                 PackageManager.FEATURE_NFC,
-                PackageManager.FEATURE_SECURE_LOCK_SCREEN,
                 PackageManager.FEATURE_VERIFIED_BOOT}) {
             require(!service.hasSystemFeature(absent, 0), "Unimplemented feature claimed: " + absent);
         }

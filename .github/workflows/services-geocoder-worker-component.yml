@@ -5,6 +5,8 @@ on:
   push:
     branches: [wip/services3-cancel-current, wip/services-real-winrt]
     paths: [.github/workflows/services-geocoder-worker-component.yml]
+permissions:
+  contents: read
 jobs:
   controlled-worker:
     strategy:
@@ -44,9 +46,11 @@ jobs:
             # The reviewed shared track includes sensor flush, current camera grant
             # admission, explicit fixture permissions, the camera callback-admission
             # gate, the stationary accelerometer and the camera autofocus contract
-            # checks, and the CamcorderProfile camera-profile checks (#647). Its
-            # geocoder implementation and the other nine source pins are unchanged.
-            'tests/windows/tracks/58-devices.ps1' = '1de664b04f2346043001e02920dfbb8e354764b4'
+            # checks, the CamcorderProfile camera-profile checks (#647) and the camera
+            # session-capability checks (#56 C01) and the protected (AppContainer) camera
+            # run through the camera broker (#785). Its geocoder implementation and the
+            # other nine source pins are unchanged.
+            'tests/windows/tracks/58-devices.ps1' = 'e7cd505719d016c9c5f28c8824a1fc91d4ead86b'
           }
           foreach ($path in $expected.Keys) {
             $actual = git hash-object $path

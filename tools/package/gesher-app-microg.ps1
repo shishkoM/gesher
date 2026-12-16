@@ -59,12 +59,12 @@ function Install-AuroraStore {
             $StoreApk
         } else {
             New-Item -ItemType Directory -Path $downloadRoot -Force | Out-Null
-            $tmp = Join-Path $downloadRoot "AuroraStore-4.8.4.apk"
+            $tmp = Join-Path $downloadRoot "AuroraStore-4.8.5.apk"
             if (-not (Test-Path $tmp)) {
                 Write-Host "Downloading Aurora Store..."
                 $partial = "$tmp.partial"
                 try {
-                    Invoke-WebRequest -Uri "https://auroraoss.com/downloads/AuroraStore/Release/AuroraStore-4.8.4.apk" -OutFile $partial -UseBasicParsing
+                    Invoke-WebRequest -Uri "https://auroraoss.com/downloads/AuroraStore/Release/AuroraStore-4.8.5.apk" -OutFile $partial -UseBasicParsing
                     Move-Item -LiteralPath $partial -Destination $tmp -Force
                 } finally {
                     if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Force }
@@ -108,14 +108,16 @@ if (Test-Path -LiteralPath $ready) {
     }
 }
 if ($Remove) {
-    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker }
+    # Disable first: a failure below leaves microG off, never half-enabled. The release
+    # record goes last, so an interrupted removal is still visible and rerunning finishes it.
+    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
     $releaseFile = Join-Path $ProfileRoot 'microg.release'
-    if (Test-Path -LiteralPath $releaseFile) { Remove-Item -LiteralPath $releaseFile }
     foreach ($package in $packages) {
         # Only known filenames; never recursively remove application/account data.
         foreach ($name in 'base.apk', 'base.apk.new') {
             $file = Join-Path $ProfileRoot "system/priv-app/$package/$name"
-            if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+            # Published addon code is read-only.
+            if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
         }
         # The window icon com.gesher.app.shell.AppShell wrote for the staged addon, and its
         # folder once empty (an installed update's shortcut record is gesher-app's).
@@ -143,8 +145,20 @@ if ($Remove) {
             if (-not @(Get-ChildItem -LiteralPath $libRoot -Force).Count) { Remove-Item -LiteralPath $libRoot }
         }
     }
+    if (Test-Path -LiteralPath $releaseFile) { Remove-Item -LiteralPath $releaseFile -Force }
     Write-Host (Get-GesherText 'microg_removed')
     return
+}
+# Publishes a download only once it is complete: a stopped or failed download
+# leaves no file that a later run would take as already downloaded.
+function Save-MicrogDownload([string] $Uri, [string] $Target) {
+    $partial = "$Target.partial"
+    try {
+        Invoke-WebRequest -Uri $Uri -OutFile $partial -UseBasicParsing
+        Move-Item -LiteralPath $partial -Destination $Target -Force
+    } finally {
+        if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Force }
+    }
 }
 if ($AutoDownload) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -154,7 +168,7 @@ if ($AutoDownload) {
         $gmsTarget = Join-Path $downloadDir 'com.google.android.gms.apk'
         if (-not (Test-Path $gmsTarget)) {
             Write-Host "Downloading official microG Services (GmsCore)..."
-            Invoke-WebRequest -Uri "https://github.com/microg/GmsCore/releases/download/v0.3.17.252432/com.google.android.gms-252432034.apk" -OutFile $gmsTarget -UseBasicParsing
+            Save-MicrogDownload "https://github.com/microg/GmsCore/releases/download/v0.3.17.252432/com.google.android.gms-252432034.apk" $gmsTarget
         }
         $GmsCoreApk = $gmsTarget
     }
@@ -162,7 +176,7 @@ if ($AutoDownload) {
         $vendingTarget = Join-Path $downloadDir 'com.android.vending.apk'
         if (-not (Test-Path $vendingTarget)) {
             Write-Host "Downloading official microG Companion..."
-            Invoke-WebRequest -Uri "https://github.com/microg/GmsCore/releases/download/v0.3.17.252432/com.android.vending-84022634.apk" -OutFile $vendingTarget -UseBasicParsing
+            Save-MicrogDownload "https://github.com/microg/GmsCore/releases/download/v0.3.17.252432/com.android.vending-84022634.apk" $vendingTarget
         }
         $CompanionApk = $vendingTarget
     }
@@ -170,7 +184,7 @@ if ($AutoDownload) {
         $gsfTarget = Join-Path $downloadDir 'com.google.android.gsf.apk'
         if (-not (Test-Path $gsfTarget)) {
             Write-Host "Downloading official GsfProxy..."
-            Invoke-WebRequest -Uri "https://github.com/microg/GsfProxy/releases/download/v0.1.0/GsfProxy.apk" -OutFile $gsfTarget -UseBasicParsing
+            Save-MicrogDownload "https://github.com/microg/GsfProxy/releases/download/v0.1.0/GsfProxy.apk" $gsfTarget
         }
         $GsfProxyApk = $gsfTarget
     }
@@ -221,6 +235,7 @@ try {
         $temp = Join-Path $slot 'base.apk.new'
         Copy-Item -LiteralPath $entry.Source -Destination $temp -Force
         $staged += $temp
+        (Get-Item -LiteralPath $temp).IsReadOnly = $true
         $arguments = @("-Xbootclasspath:$bcp", "-Ximage:$(AndroidPath (Join-Path $RuntimeDir 'framework/boot.art'))",
             '-Xusejit:false', 'com.gesher.server.MicrogAddons',
             'verify', $entry.Package, (AndroidPath $temp))
@@ -280,7 +295,7 @@ try {
 
 } finally {
     foreach ($temp in $staged) {
-        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
     }
 }
 if ($InstallStore) { Install-AuroraStore }

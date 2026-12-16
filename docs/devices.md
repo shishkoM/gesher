@@ -10,7 +10,7 @@ Bluetooth, also in compat/devices, has its own page: [bluetooth.md](bluetooth.md
 | Piece | Where |
 |---|---|
 | Location service (`location`) | `app/java/com/gesher/server/LocationManagerService.java` (registered in `Services.create`) |
-| Windows' location service | `app/java/com/gesher/server/WindowsLocation.java`, `compat/devices/location_win.cc` (Windows.Devices.Geolocation.Geolocator through its ABI), `compat/devices/winrt.cc` (combase's WinRT functions looked up at run time) |
+| Windows' location service | `app/java/com/gesher/server/WindowsLocation.java`, `compat/binder/desktop_location.h` (protected desktop ILocation), `compat/devices/location_win.cc` (direct WinRT Geolocator), `compat/devices/winrt.cc` (combase's WinRT functions looked up at run time) |
 | framework-location (`LocationManager`, `ILocationManager`...) | not in framework.jar (on a device it is its own boot jar): `app/build.sh` puts the classes the framework build compiled from `frameworks/base/location/java` into gesher-app.jar, replacing app/compat-java's placeholders |
 | Sensors | `compat/devices/sensors_jni.cc` (SystemSensorManager and BaseEventQueue natives, replacing device_standins.cc's), `compat/devices/sensors.cc` (Windows.Devices.Sensors; the stationary accelerometer; GESHER_SENSOR_TEST's sensors; one sampling thread) |
 | Cameras | `compat/devices/camera_mf.cc` (Media Foundation capture devices, NV12 through an IMFSourceReader; GESHER_CAMERA_TEST's camera), `camera_metadata_jni.cc` (CameraMetadataNative over system/media's libcamera_metadata), `camera_frames.cc` (ImageReader, SurfaceUtils, frames into surfaces) |
@@ -32,17 +32,30 @@ Windows without them (no location service, no Media Foundation) gets clean
   location service uses for high-accuracy fixes). Google Play filters apps that
   require `location.gps` on it. `isLocationEnabled()` is Windows' setting for desktop
   apps ("Let desktop apps access your location"), or a test provider being on.
-  (Unless microG's signature spoofing is on, the network provider's IP-address
-  fallback, a position from ip-api.com, also counts as location being on.) `Settings.Secure`
+  The protected runtime uses Windows alone for real positions. The older direct
+  runtime also counts the network provider's IP fallback unless microG suppresses it. `Settings.Secure`
   `location_mode` (`LOCATION_MODE_ON` / `LOCATION_MODE_OFF`) answers the same state,
   as Android's location service keeps it, since apps read it instead
   (react-native-wifi-reborn before a Wi-Fi scan). Writes to it are ignored, as
   `setLocationEnabledForUser` is: Windows' setting turns location on and off.
   (`location_providers_allowed` no longer exists from Android S on.)
-- Permissions: the app's manifest must ask for ACCESS_FINE_LOCATION or
-  ACCESS_COARSE_LOCATION (Gesher grants what an app requests; there is no
-  runtime prompt yet), else a SecurityException as on Android; coarse-only apps
-  get locations snapped to a 2 km grid, without altitude, speed or bearing.
+- In a protected runtime the private SystemServer asks the existing desktop
+  helper, launched as the authenticated Windows session user. Only that server
+  can use the two location operations. The helper uses
+  [ILocation status](https://learn.microsoft.com/en-us/windows/win32/api/locationapi/ne-locationapi-location_report_status)
+  without reading coordinates or showing a permission prompt. The prompt on
+  denial offers the exact Windows location privacy page.
+- A fix requests the desired accuracy and waits for a bounded time for a
+  [location report](https://learn.microsoft.com/en-us/windows/win32/api/locationapi/nf-locationapi-ilocation-getreport).
+  Only a running provider with a current report can supply a fix. The helper
+  checks permission again before returning the result. It preserves the
+  report's UTC time and radius, and any supplied altitude, vertical accuracy,
+  true heading and speed. It makes no claim about the sensor source.
+  No coordinates are supplied on timeout, cancellation or denial. No separate
+  lookup of a default position or IP fallback runs in this mode.
+- Apps still need Android coarse or fine location permission and the relevant
+  app operation. Coarse-only apps get locations snapped to a 2 km grid,
+  without altitude, speed or bearing.
 - Requests: listeners and PendingIntents (`KEY_LOCATION_CHANGED`,
   `KEY_LOCATIONS`, `KEY_PROVIDER_ENABLED`, `KEY_FLUSH_COMPLETE`),
   `getCurrentLocation` (a last location under 30 s old, else the next one
@@ -58,7 +71,8 @@ Windows without them (no location service, no Media Foundation) gets clean
   (with `EXTRA_LOCATION_ENABLED`) when location as a whole turns on or off; observers of
   `location_mode` are notified too. Windows has no notification for its setting:
   a change is seen when a request polls Windows, a test provider changes, or
-  `location_mode` is read (Windows is asked again at most every 10 s).
+  `location_mode` is read (background refresh after 10 s). The protected
+  runtime also checks Windows before disclosing a cached real position.
 - Not there: a geocoder (`Geocoder.isPresent()` is false and its calls throw
   IOException; final: Windows.Services.Maps' MapLocationFinder answers
   InvalidCredentials without a Bing Maps key, checked on the runners by
@@ -160,9 +174,33 @@ Tests: `tools/test_captioning_contracts.py`, `tests/captioning/caption_windows_t
   is a BitTube's fd; events are dispatched on the Looper's thread
   (`dispatchSensorEvent`, `dispatchFlushCompleteEvent`). No direct channels,
   no data injection, no dynamic sensors.
+- NDK sensor inventory and ordinary Looper event queues use the same sources,
+  handles and boot-time event timestamps as the Java path. Native accelerometer,
+  gyroscope and magnetic-field sampling requests use at least a 5 ms interval.
+  Elevated-rate access with `HIGH_SAMPLING_RATE_SENSORS` needs a permission-verified
+  native path. Native direct channels and additional-info events are unavailable.
 
 ## Cameras
 
+For a manual check on a Windows PC with a real camera, build the optional
+`physical_camera_probe` target and run `physical_camera_probe.exe --check-live-camera`.
+It opens the first usable physical camera, requests five NV12 frames and exits
+without saving or displaying them. It rejects the test-camera setting. This
+exercises the broker's Media Foundation discovery and revocable capture code
+in the test process. An installed app still needs separate permission, broker
+and preview checks.
+
+During protected discovery a device missing from the usable list now has a
+diagnostic by index (missing identifier, reader error, first native type
+error or no supported sizes). When every probe failed transiently within
+1.5 seconds, the broker waits 150 ms and enumerates once more before the
+app caches its camera list. A permission denial rules out this retry.
+
+- NDK Camera2 (`compat/devices/camera_ndk.cc`) provides `ACameraManager_*`
+  enumeration and `ACameraDevice` open/close over the same Camera2 service.
+  Camera characteristics, capture requests and sessions are not implemented,
+  so `dlopen("libcamera2ndk.so")` stays unavailable and an app that probes the
+  library keeps using Java Camera2.
 - `media.camera` (`CameraService`, cameraserver's ICameraService) runs in the
   app's own process: `Services.installInProcess` (single process) and
   `GesherAppProcess` (each app process of the Gesher device) put it into the
@@ -176,7 +214,7 @@ Tests: `tools/test_captioning_contracts.py`, `tests/captioning/caption_windows_t
 - The test camera (`GESHER_CAMERA_TEST=1`) comes last. It is a Media Foundation
   media source of Gesher's own (`TestSource` in camera_mf.cc: a live
   IMFMediaSource with one stream offering YUY2 at 640x480 and 320x240, 30
-  frames a second; Y = x + y with a moving bright square in rows 0-31, gray
+  frames a second (`MF_MT_FRAME_RATE` 30/1, so 33333334 ns minimum frame durations); Y = x + y with a moving bright square in rows 0-31, gray
   chroma), read through the same path as a PC's camera: the same
   `IMFSourceReader` with video processing (YUY2 converted to NV12 by Windows),
   `ReadSample`, the same sample copying, the same Camera2 service above. Only
@@ -197,6 +235,63 @@ Tests: `tools/test_captioning_contracts.py`, `tests/captioning/caption_windows_t
   device's sizes, LENS_FACING_FRONT unless configured as the rear camera
   (`GESHER_CAMERA_REAR_ID`; the test camera: BACK), one partial
   result, the available request/result/characteristics keys.
+- Explicit shared front/rear selection: `gesher-app cameras` lists the available
+  cameras; `gesher-app cameras both CAMERA_ID` lets the user choose one physical
+  Windows camera for apps requesting either facing. Gesher lists front and rear
+  aliases of that same capture source. This is an opt-in desktop adaptation,
+  not an additional physical camera: sizes, frame rates, autofocus, permissions
+  and camera privacy remain those of the real device. It does not promise
+  simultaneous capture through both aliases. `gesher-app cameras rear CAMERA_ID`
+  selects rear mounting only; `gesher-app cameras reset` clears the choice.
+  The selected Windows device's encoded identifier is stored with a `both:`
+  prefix in the existing `camera-rear` setting and passed through
+  `GESHER_CAMERA_REAR_ID`. Restart the running Gesher device after changing it.
+  A disconnected selection does not promote a different camera.
+- Rates and session capabilities (#56 C01): each size's minimum frame duration
+  (and a JPEG's stall duration) is the fastest rate any of the device's native
+  media types offers at that size (`MF_MT_FRAME_RATE` over YUY2, NV12, MJPG...;
+  the device line's `WxH@ns`, `NativeModes` in camera_mf.cc), and opening a
+  size selects that native type, so a webcam that offers 1080p only at 5 fps
+  says so (and CameraX's RECORD size becomes the largest size that really runs
+  at 30 fps). The AE target FPS ranges are `[F/2, F]` and `[F, F]` for the
+  device's fastest rate F (rounded down, 29.97 and 59.94 counting as 30 and
+  60), and `[x, x]` for each CamcorderProfile frame rate x, as Android requires
+  of LEGACY and better cameras. CamcorderProfile's videoFrameRate is the
+  camera's real rate at the profile's size (`camcorderProfileFrameRates`), so a
+  webcam whose 1080p runs at 5 fps has a 5 fps 1080p profile. The preview and
+  still templates default to `[F/2, F]`, the record and video-snapshot ones to
+  `[F, F]`.
+  Like AOSP's external camera HAL, a session runs at the size of its largest
+  configured stream (JPEG included): `endConfigure` opens it once at that size's
+  fastest rate, and the other streams get its frames scaled. When a request's
+  CONTROL_AE_TARGET_FPS_RANGE maximum changes, the capture thread (between
+  frames) switches to that size's native type whose rate is the fastest not
+  above the maximum, an uncompressed type at equal rates (`applyRequestedRate`,
+  `SetRate` in camera_mf.cc; the device line keeps every rate of a size,
+  `WxH@D1/D2...`); a size with no rate that low uses its slowest and logs it.
+  Only a range change switches, never a still capture. So `[x, x]` for a
+  profile is reached when recording at the profile's size; at another session
+  size only if that size has a type that slow, the same limit as AOSP's
+  external cameras. Results report the selected rate's frame duration as
+  SENSOR_FRAME_DURATION and no SENSOR_EXPOSURE_TIME (Windows reports none). A JPEG's stall duration is the larger of its size's
+  frame duration and an encode bound of 25 ms per megapixel (an assumed upper
+  bound, not a measurement): the capture thread encodes it with YuvImage before
+  the next frame, so a 4K JPEG holds the stream for about 207 ms. Only uncompressed and MJPG progressive types
+  are used (no H.264 or interlaced ones); for equal rates an uncompressed type
+  is preferred.
+  REQUEST_MAX_NUM_OUTPUT_STREAMS is 3 processed and 1 JPEG output, which covers
+  every mandatory stream combination of an EXTERNAL camera; the support query
+  and `endConfigure` refuse more (onConfigureFailed). An output in any format
+  whose consumer is not flexible (SurfaceUtils' `isFlexibleConsumer`, e.g. an
+  ImageReader with a video encoder's usage) must have one of the device's sizes,
+  as an EXTERNAL camera refuses others. Gesher's window and codec input surfaces
+  report a preview usage (GPU-sampled and CPU-read), so they are flexible. A
+  flexible consumer (CPU-read ImageReader, GPU-sampled or window surface) of
+  another size is admitted, as cameraserver admits it, and gets the frames
+  scaled to its own size (cameraserver would instead round its buffers to the
+  nearest offered size). No physical camera ids (not a logical multi-camera), so
+  physical-camera routing is refused. Measured per-frame timing and exposure
+  are C02.
 - Autofocus: a camera has it when its driver's focus control
   (`IAMCameraControl`, which Media Foundation's capture source answers to
   `QueryInterface`; UVC's Focus (Absolute) and Focus, Auto controls) reports
@@ -300,11 +395,17 @@ Tests: `tools/test_captioning_contracts.py`, `tests/captioning/caption_windows_t
   `data`. It requests ordinary runtime CAMERA consent before starting camera work;
   refusal returns `RESULT_CANCELED`. `com.gesher.camera.extra.AUTO_CAPTURE_MS`
   takes it by itself after permission admission (tests).
-- This opening check is one part of [#56/C07](https://github.com/gesher-runtime/gesher/issues/56).
-  It does not complete active-session revocation, AppOps data-delivery ownership,
-  proxy-attribution chains, foreground/privacy policy or hardware qualification.
-  [Admission validation and its boundaries](research/camera-permission-admission-2026-11-22.md)
-  describe the focused evidence.
+- Camera2 checks the authenticated package's effective camera AppOps mode before
+  assigning the device. It starts one operation when opening the capture source
+  and ends it on failure, close, eviction or revocation. A mode or foreground
+  change that removes access disconnects the owner with `ERROR_CAMERA_DISABLED`.
+  The capture worker closes any source it owns when an in-flight read returns.
+  [Android 16 camera service](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/android16-release/services/camera/libcameraservice/CameraService.cpp)
+- [#56/C07](https://github.com/gesher-runtime/gesher/issues/56) also tracks
+  ongoing Legacy Camera enforcement, trusted proxy attribution, sensor privacy
+  and target-runtime validation. The
+  [original admission report](research/camera-permission-admission-2026-11-22.md)
+  records the initial permission and UID validation.
 - Not there: reprocessing, offline sessions, extensions, torch, high-speed
   sessions, multi-resolution readers, ImageReader surfaces used by other
   producers than the camera (MediaCodec...), preview into SurfaceView or
@@ -342,10 +443,21 @@ photograph a document such as a cheque. The Control Center's Camera card has
   shows the file (its EXIF orientation applied), and has nothing to focus: an
   autofocus PC camera used for an image answers `autoFocus` at once and its
   Camera2 AF state stays INACTIVE, as a fixed-focus camera.
-- The question is asked once per client: from an app's open of the camera until
-  it closes it, a new size, a picture (`takePicture` reopens the device) or a
-  restarted preview keep the answer, and a cancelled question fails the client's
-  opens (`ERROR_CANCELLED`): Camera2's frames do not ask again, while a legacy
+- The PC-camera answer is kept from an app's open of the camera until it closes
+  it. For a selected image in the legacy Camera API, each explicit `startPreview`
+  selects a new image, even if the previous preview is still running: scanners
+  can start the second side of a cheque or retry without releasing the Camera.
+  The old preview stops before the picker opens, so its image is not scanned as
+  the next side while the user is choosing. Selected-image callbacks check the
+  preview and callback generations on Camera's event Looper before dispatch:
+  stale callbacks are discarded, and app-supplied buffers not yet delivered are
+  returned to the buffer pool. Buffers already owned by the app are not reclaimed.
+  Cancelling leaves the preview stopped
+  rather than replaying the old image. Individual preview frames and
+  `takePicture`'s internal picture-size reopen keep the current image and do not
+  ask again. Camera2 keeps the image until the client closes its camera.
+  A cancelled question fails the client's opens (`ERROR_CANCELLED`): Camera2's
+  frames do not ask again, while a legacy
   `startPreview` that failed after a cancel asks again when the app retries it.
   Legacy `Camera.open()` and
   `getParameters()` do not ask (apps probe a camera that way); `startPreview` asks,
@@ -376,6 +488,15 @@ photograph a document such as a cheque. The Control Center's Camera card has
   `tests/windows/shell/CameraImagePickerChecks.ps1` the Control Center's file
   handling. The Windows question and file picker and an app's live use of the
   frames are not exercised in CI.
+- `tools/test_legacy_camera_image_picker.py` runs the complete production legacy
+  camera session, preview threads and selected-image source with host adapters
+  for framework/graphics, permission checks, surface delivery and JPEG encoding.
+  It checks distinct images on consecutive explicit starts (with and without
+  `stopPreview`), stale callback rejection, manual-buffer ownership, still-capture
+  reuse, cancellation/retry, and stopping while the picker waits. On Windows,
+  also check a two-sided scan with both the dedicated image camera and an image
+  selected through a physical camera's source question;
+  confirm the second side and a retry each allow selecting a different file.
 
 ## Speech recognition
 

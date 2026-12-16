@@ -20,6 +20,7 @@ import android.os.RemoteException;
 import android.provider.Settings;
 import com.android.internal.pm.parsing.pkg.PackageImpl;
 import com.android.internal.pm.pkg.component.ParsedAttributionImpl;
+import com.android.internal.pm.pkg.component.ParsedProviderImpl;
 import com.android.internal.pm.pkg.component.ParsedUsesPermissionImpl;
 import com.gesher.server.ApkPackage;
 import com.gesher.server.AppOpsService;
@@ -67,6 +68,15 @@ public final class ClipboardFixture implements AutoCloseable {
         PackageImpl parsed = (PackageImpl) PackageImpl.forTesting(name, "/fixture/" + name + "/base.apk");
         parsed.setEnabled(true); parsed.setTargetSdkVersion(36);
         for (String permission : permissions) parsed.addUsesPermission(new ParsedUsesPermissionImpl(permission, 0, java.util.Set.of()));
+        if (OWNER.equals(name)) {
+            ParsedProviderImpl provider = new ParsedProviderImpl();
+            provider.setPackageName(name);
+            provider.setName(name + ".Provider");
+            provider.setEnabled(true);
+            provider.setAuthority(name + ".files");
+            provider.setGrantUriPermissions(true);
+            parsed.addProvider(provider);
+        }
         parsed.addAttribution(new ParsedAttributionImpl("clipboard", 1, List.of()));
         parsed.hideAsFinal();
         ApkPackage code = (ApkPackage) UNSAFE.allocateInstance(ApkPackage.class);
@@ -113,15 +123,23 @@ public final class ClipboardFixture implements AutoCloseable {
         final CopyOnWriteArrayList<WindowsHost.Listener> listeners = new CopyOnWriteArrayList<>();
         Object boundary() throws Exception {
             Class<?> host = type("ClipboardService$Host");
+            Class<?> snapshotType = type("ClipboardService$Snapshot");
+            var contents = snapshotType.getDeclaredConstructor(
+                    int.class, String.class, String.class, byte[].class);
+            contents.setAccessible(true);
+            var sample = type("ClipboardService$Sample").getDeclaredConstructor(int.class, snapshotType);
+            sample.setAccessible(true);
             return Proxy.newProxyInstance(host.getClassLoader(), new Class<?>[]{host}, (proxy, method, args) -> {
                 switch (method.getName()) {
                     case "available": return true;
                     case "foregroundProcess": return foreground == null ? null : foreground.clone();
                     case "sessionLockState": return lockState;
                     case "sequence": return sequence;
-                    case "text": return text;
-                    case "html": return html;
-                    case "image": return image;
+                    case "sample":
+                        int generation = sequence;
+                        if (generation == 0 || generation == (int)args[0]) return null;
+                        Object result = contents.newInstance(generation, text, html, image);
+                        return generation == sequence ? sample.newInstance(generation, result) : null;
                     case "write":
                         if (rejectWrite) { writes++; return 0; }
                         text = (String)args[0]; html = (String)args[1]; image = (byte[])args[2]; sequence++; writes++;

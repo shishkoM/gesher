@@ -2,6 +2,8 @@
 // (capture.h; docs/media.md "Recording", ADR 0059).
 
 #include "capture.h"
+#include "brokered_audio.h"
+#include <gesher/binder_endpoint.h>
 
 #include <time.h>
 #include <gesher/clocks.h>
@@ -215,7 +217,8 @@ std::unique_ptr<CaptureSource> OpenSource(std::string* error) {
     return nullptr;
 #endif
   }
-  return OpenWasapiCapture(false, error);
+  return binder_endpoint::Current().IsGuest() ? OpenBrokeredCapture(error)
+                                             : OpenWasapiCapture(false, error);
 }
 
 }  // namespace
@@ -277,7 +280,9 @@ class CaptureEngine {
       return result;
     }
     std::string name;
-    if (HasWasapiCaptureEndpoint(&name)) {
+    const bool available = binder_endpoint::Current().IsGuest()
+        ? HasBrokeredCaptureEndpoint(&name) : HasWasapiCaptureEndpoint(&name);
+    if (available) {
       result.device = true;
       result.device_name = name;
       result.description = "WASAPI shared mode capture on " + name;
@@ -423,7 +428,14 @@ class CaptureEngine {
         info_ = InputInfo{};
         // Terminal errors are state, not synthetic audio. Fail wakes readers;
         // API-specific notification runs on the API's own callback thread.
-        for (auto& stream : targets) stream->Fail(kCaptureDeadObject);
+        std::vector<std::shared_ptr<CaptureAccess>> ended;
+        for (auto& stream : targets) ended.push_back(stream->Fail(kCaptureDeadObject));
+        // Ended accesses (app ops) are released without the engine lock: their
+        // host call must not block other streams' commands.
+        lock.unlock();
+        ended.clear();
+        targets.clear();
+        lock.lock();
         continue;
       }
       const uint32_t ch = source_->channels(), rate = source_->rate();
@@ -498,6 +510,21 @@ void CaptureStream::SetEvents(CaptureEvents events) {
 }
 
 int CaptureStream::Start() {
+  const CaptureAccessGate gate = g_capture_access_gate.load(std::memory_order_acquire);
+  if (gate != nullptr) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (released_) return kInvalidOperation;
+    if (error_ != kOk) return error_;
+    if (started_) return kOk;
+  }
+  // An app recorder's access (OP_RECORD_AUDIO) is opened outside the stream
+  // lock: it calls the Java host. A local access left over below (a lost race,
+  // a failed start) is released after the lock, as Stop() releases it.
+  std::shared_ptr<CaptureAccess> access;
+  if (gate != nullptr) {
+    access = gate();
+    if (access == nullptr) return kCapturePermissionDenied;
+  }
   uint64_t generation;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -505,8 +532,14 @@ int CaptureStream::Start() {
     if (error_ != kOk) return error_;
     if (started_) return kOk;
     generation = ++generation_;
+    access_.swap(access);
   }
-  return engine_->StartStream(this, generation);
+  const int result = engine_->StartStream(this, generation);
+  if (result != kOk) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (generation_ == generation && !started_) access.swap(access_);
+  }
+  return result;
 }
 
 int CaptureStream::Activate(uint64_t generation) {
@@ -521,16 +554,21 @@ int CaptureStream::Activate(uint64_t generation) {
   return kOk;
 }
 
-void CaptureStream::Fail(int error) {
+std::shared_ptr<CaptureAccess> CaptureStream::Fail(int error) {
+  // Recording ends with the device. The access is returned to the caller, which
+  // releases it (a call into the Java host) after its own locks.
+  std::shared_ptr<CaptureAccess> access;
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (released_ || error_ != kOk) return;
+    if (released_ || error_ != kOk) return nullptr;
     error_ = error;
     started_ = false;
     ++generation_;
+    access.swap(access_);
   }
   cv_.notify_all();
   NotifyStateWake();
+  return access;
 }
 
 int CaptureStream::error() const {
@@ -552,10 +590,12 @@ void CaptureStream::NotifyStateWake() {
 }
 
 void CaptureStream::Stop() {
+  std::shared_ptr<CaptureAccess> access;  // released after the stream lock
   {
     std::lock_guard<std::mutex> lock(mu_);
     started_ = false;
     ++generation_;
+    access.swap(access_);
   }
   cv_.notify_all();
   NotifyStateWake();
@@ -655,6 +695,11 @@ void CaptureStream::Push(const float* src, size_t frames, uint32_t src_rate, uin
       was_overrun_ = true;
     } else {
       was_overrun_ = false;
+    }
+    // A muted app recorder (its op not allowed) captures silence; timing,
+    // positions and resampler history continue as for real input.
+    if (take > 0 && access_ != nullptr && access_->muted()) {
+      std::fill(out.begin(), out.end(), 0.0f);
     }
     if (take > 0) {
       const size_t slot = static_cast<size_t>(written_ % cap);
@@ -795,6 +840,7 @@ uint32_t CaptureStream::update_period() const {
 }
 
 void CaptureStream::Release() {
+  std::shared_ptr<CaptureAccess> access;  // released after the stream lock
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (released_) return;
@@ -802,6 +848,7 @@ void CaptureStream::Release() {
     started_ = false;
     std::vector<float>().swap(converted_);
     ++generation_;
+    access.swap(access_);
   }
   cv_.notify_all();
   NotifyStateWake();

@@ -20,6 +20,7 @@
 #include <spawn.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 extern char** environ;
 #endif
@@ -214,6 +215,24 @@ static void priority(void) {
   }
   check(ordered, "lowest RT signal number first and FIFO within each number");
   pthread_sigmask(SIG_SETMASK, &old, NULL);
+
+  sigset_t directed = one(SIGUSR1);
+  sigaddset(&directed, SIGSYS);
+  sigaddset(&directed, SIGRTMIN);
+  int masking = pthread_sigmask(SIG_BLOCK, &directed, &old);
+  check(masking == 0, "block signals for private and shared queue priority");
+  if (masking != 0) return;
+  check(kill(getpid(), SIGUSR1) == 0, "enqueue lower-numbered process signal");
+  check(pthread_kill(pthread_self(), SIGRTMIN) == 0, "enqueue higher-numbered thread signal");
+  check(pthread_kill(pthread_self(), SIGUSR1) == 0, "enqueue lower-numbered thread signal");
+  check(pthread_kill(pthread_self(), SIGSYS) == 0, "enqueue synchronous-priority thread signal");
+  const int expected[] = {SIGSYS, SIGUSR1, SIGRTMIN, SIGUSR1};
+  for (int i = 0; i < 4; ++i) {
+    check(sigtimedwait(&directed, NULL, &zero) == expected[i],
+          "thread-directed queue is drained before process queue with synchronous priority");
+  }
+  while (sigtimedwait(&directed, NULL, &zero) > 0) {}
+  pthread_sigmask(SIG_SETMASK, &old, NULL);
 }
 
 static void timeout_errors(void) {
@@ -330,6 +349,14 @@ static void handler(void) {
 // Qualification for the currently supported Windows boundary. The full
 // Android/Linux contracts above remain separate reference observations.
 static volatile sig_atomic_t ordinary_calls, ordinary_mask;
+static volatile sig_atomic_t onstack_calls, onstack_on_alternate;
+static void onstack_handler(int sig) {
+  (void)sig;
+  unsigned char local;
+  uintptr_t at = (uintptr_t)&local;
+  onstack_on_alternate = at > (uintptr_t)alternate && at <= (uintptr_t)alternate + sizeof(alternate);
+  onstack_calls += 1;
+}
 static void ordinary_handler(int sig) {
   sigset_t active;
   pthread_sigmask(SIG_BLOCK, NULL, &active);
@@ -383,33 +410,23 @@ static void capabilities(void) {
   stack_t stack = {0}, oldstack;
   stack.ss_sp = alternate;
   stack.ss_size = sizeof(alternate);
-  check(sigaltstack(&stack, &oldstack) == 0, "record alternate stack without inventing a handler frame");
+  check(sigaltstack(&stack, &oldstack) == 0, "register alternate stack");
   sigset_t temporary;
   sigfillset(&temporary);
   sigdelset(&temporary, sig);
 #if defined(_WIN32)
-  // The host layer reports asynchronous SA_SIGINFO unsupported.
-  const int first_mode = 0;
-#else
-  // The guest shim delivers SA_SIGINFO (siginfo_delivery below), for an ARM64
-  // program run by the x86-64 translator too, with the guest's registers.
-  const int first_mode = 1;
-#endif
-  for (int mode = first_mode; mode < 2; ++mode) {
+  // The host layer reports asynchronous SA_SIGINFO unsupported. The guest
+  // shim delivers SA_SIGINFO (siginfo_delivery below), for an ARM64 program
+  // run by the x86-64 translator too, with the guest's registers.
+  for (int mode = 0; mode < 1; ++mode) {
     memset(&action, 0, sizeof(action));
-    if (mode == 0) action.sa_sigaction = inspect_handler;
-    else action.sa_handler = ordinary_handler;
-    action.sa_flags = (mode == 0 ? SA_SIGINFO : SA_ONSTACK) | SA_RESETHAND;
+    action.sa_sigaction = inspect_handler;
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
     sigemptyset(&action.sa_mask);
     check(sigaction(sig, &action, NULL) == 0, "install disposition for deferred capability test");
     union sigval value = {.sival_int = 640 + mode};
     check(sigqueue(getpid(), sig, value) == 0,
           "blocked enqueue remains valid despite unused asynchronous handler flags");
-#if !defined(_WIN32)
-    sigset_t requested = one(sig);
-    check(pthread_sigmask(SIG_UNBLOCK, &requested, NULL) == ENOSYS,
-          "guest mask change rejects unsupported pending delivery before changing the mask");
-#endif
     errno = 0;
     check(sigsuspend(&temporary) == -1 && errno == ENOSYS,
           "unsupported handler delivery reports ENOSYS before consuming the record");
@@ -427,24 +444,52 @@ static void capabilities(void) {
               info.si_code == SI_QUEUE && info.si_pid == getpid(),
           "synchronous wait retrieves the original unsupported-delivery record");
   }
+#endif
   check(ordinary_calls == 0 && handler_value == 0,
         "unsupported delivery never invokes a handler with an invented context or stack");
 #if !defined(_WIN32)
   siginfo_delivery(sig, &temporary);
-  sigaction(sig, &action, NULL);  // the unsupported SA_ONSTACK disposition again
+  // Local default-stop delivery stays unsupported (no job control): the
+  // guest's mask change and immediate send reject it before any change.
+  {
+    sigset_t stop_only = one(SIGTSTP);
+    pthread_sigmask(SIG_BLOCK, &stop_only, NULL);
+    struct sigaction stop_default = {0}, saved_stop;
+    stop_default.sa_handler = SIG_DFL;
+    sigaction(SIGTSTP, &stop_default, &saved_stop);
+    check(kill(getpid(), SIGTSTP) == 0, "blocked default-stop signal is queued");
+    check(pthread_sigmask(SIG_UNBLOCK, &stop_only, NULL) == ENOSYS,
+          "guest mask change rejects unsupported pending delivery before changing the mask");
+    sigset_t still;
+    pthread_sigmask(SIG_BLOCK, NULL, &still);
+    check(sigismember(&still, SIGTSTP) == 1, "the rejected mask change leaves the mask unchanged");
+    siginfo_t stop_info = {0};
+    check(take(SIGTSTP, &stop_info, 0) == SIGTSTP,
+          "synchronous wait retrieves the unsupported default-stop record");
+    check(pthread_sigmask(SIG_UNBLOCK, &stop_only, NULL) == 0,
+          "unused unsupported disposition does not prevent an empty mask change");
+    errno = 0;
+    check(kill(getpid(), SIGTSTP) == -1 && errno == ENOSYS,
+          "guest immediate unsupported request fails before admission");
+    siginfo_t absent;
+    pthread_sigmask(SIG_BLOCK, &stop_only, NULL);
+    check(take(SIGTSTP, &absent, 0) == -1 && errno == EAGAIN,
+          "failed immediate guest send creates no pending record");
+    sigaction(SIGTSTP, &saved_stop, NULL);
+  }
 #endif
-#if !defined(_WIN32)
-  sigset_t requested = one(sig);
-  check(pthread_sigmask(SIG_UNBLOCK, &requested, NULL) == 0,
-        "unused unsupported disposition does not prevent an empty mask change");
-  union sigval rejected = {.sival_int = 709};
-  check(sigqueue(getpid(), sig, rejected) == -1 && errno == ENOSYS,
-        "guest immediate unsupported handler request fails before admission");
-  siginfo_t absent;
-  check(take(sig, &absent, 0) == -1 && errno == EAGAIN,
-        "failed immediate guest send creates no pending record");
-  pthread_sigmask(SIG_BLOCK, &requested, NULL);
-#endif
+  // SA_ONSTACK runs on the registered alternate stack (the whole contract:
+  // tests/exec/altstack_contract.c).
+  memset(&action, 0, sizeof(action));
+  action.sa_handler = onstack_handler;
+  action.sa_flags = SA_ONSTACK | SA_RESETHAND;
+  sigemptyset(&action.sa_mask);
+  sigaction(sig, &action, NULL);
+  union sigval onstack_value = {.sival_int = 641};
+  check(sigqueue(getpid(), sig, onstack_value) == 0 && sigsuspend(&temporary) == -1 && errno == EINTR,
+        "SA_ONSTACK handler executes and sigsuspend returns EINTR");
+  check(onstack_calls == 1 && onstack_on_alternate,
+        "SA_ONSTACK handler runs on the registered alternate stack");
   memset(&action, 0, sizeof(action));
   action.sa_handler = ordinary_handler;
   action.sa_flags = SA_RESETHAND;
@@ -732,8 +777,343 @@ static void remote_capabilities(const char* path) {
 #endif
 }
 
+
+#if !defined(_WIN32)
+static atomic_int posix_timer_calls;
+static void posix_timer_callback(union sigval value) {
+  if (value.sival_int == 1976)
+    atomic_fetch_add_explicit(&posix_timer_calls, 1, memory_order_release);
+}
+
+// Linux 6.13 drops a deleted timer's queued notification at dequeue; older
+// kernels still deliver that one record. Gesher drops it, and its uname
+// release names no kernel version, so only a real older kernel may deliver it.
+static int deleted_timer_may_deliver(void) {
+  struct utsname name;
+  int major = 0, minor = 0;
+  return uname(&name) == 0 && sscanf(name.release, "%d.%d", &major, &minor) == 2 &&
+         major > 0 && (major < 6 || (major == 6 && minor < 13));
+}
+static int take_after_delete(int sig, siginfo_t* info, int seconds, int deleted_value) {
+  int got = take(sig, info, seconds);
+  if (got == sig && info->si_code == SI_TIMER && info->si_value.sival_int == deleted_value &&
+      deleted_timer_may_deliver())
+    got = take(sig, info, seconds);
+  return got;
+}
+// Nothing of sig remains, except one such old-kernel record per deleted timer.
+static int deleted_timers_silent(int sig, int timers) {
+  siginfo_t info;
+  int stale = 0;
+  while (take(sig, &info, 0) == sig) {
+    if (info.si_code != SI_TIMER || !deleted_timer_may_deliver()) return 0;
+    ++stale;
+  }
+  return errno == EAGAIN && stale <= timers;
+}
+static int timer_pending(int sig) {
+  sigset_t set;
+  for (int i = 0; i < 200; ++i) {
+    if (sigpending(&set) == 0 && sigismember(&set, sig) == 1) return 1;
+    step();
+  }
+  return 0;
+}
+static int signal_timer(int sig, int value, timer_t* timer) {
+  struct sigevent ev;
+  memset(&ev, 0, sizeof(ev));
+  ev.sigev_notify = SIGEV_SIGNAL;
+  ev.sigev_signo = sig;
+  ev.sigev_value.sival_int = value;
+  return timer_create(CLOCK_MONOTONIC, &ev, timer) == 0;
+}
+static int arm_ms(timer_t timer, long first, long period) {
+  const struct itimerspec spec = {{period / 1000, period % 1000 * 1000000},
+                                  {first / 1000, first % 1000 * 1000000}};
+  return timer_settime(timer, 0, &spec, NULL) == 0;
+}
+static int deleted_timer_rejected(timer_t timer) {
+  struct itimerspec spec = {{0, 0}, {1, 0}};
+  errno = 0;
+  int rejected = timer_settime(timer, 0, &spec, NULL) == -1 && errno == EINVAL;
+  errno = 0;
+  rejected &= timer_gettime(timer, &spec) == -1 && errno == EINVAL;
+  errno = 0;
+  return rejected && timer_getoverrun(timer) == -1 && errno == EINVAL;
+}
+
+// ITIMER_REAL and a POSIX timer share SIGALRM's one standard-signal record. An
+// alarm expiry merged into the timer record is forwarded when SIGALRM is
+// dequeued, and when timer_delete drops that record.
+static void posix_timer_alarm(void) {
+  sigset_t mask = one(SIGALRM), previous;
+  if (pthread_sigmask(SIG_BLOCK, &mask, &previous) != 0) {
+    check(0, "block SIGALRM for POSIX timer records");
+    return;
+  }
+  timer_t timer;
+  if (!signal_timer(SIGALRM, 4242, &timer)) {
+    check(0, "create a SIGALRM POSIX timer");
+    pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return;
+  }
+  struct itimerval real = {{0, 200000}, {0, 10000}};
+  siginfo_t info = {0};
+  check(arm_ms(timer, 5, 0) && timer_pending(SIGALRM), "POSIX timer queues SIGALRM");
+  check(setitimer(ITIMER_REAL, &real, NULL) == 0, "arm periodic ITIMER_REAL beside it");
+  for (int i = 0; i < 5; ++i) step();
+  check(take(SIGALRM, &info, 2) == SIGALRM && info.si_code == SI_TIMER &&
+        info.si_value.sival_int == 4242, "pending timer record absorbs the alarm expiry");
+  check(take(SIGALRM, &info, 2) == SIGALRM && info.si_code == SI_KERNEL,
+        "dequeuing the merged record forwards ITIMER_REAL");
+  check(arm_ms(timer, 5, 0) && timer_pending(SIGALRM), "POSIX timer queues SIGALRM again");
+  for (int i = 0; i < 30; ++i) step();
+  check(timer_delete(timer) == 0, "delete the timer while it holds a merged alarm");
+  check(deleted_timer_rejected(timer), "deleted SIGALRM timer is rejected with EINVAL");
+  check(take_after_delete(SIGALRM, &info, 2, 4242) == SIGALRM && info.si_code == SI_KERNEL,
+        "deleted timer record is dropped and ITIMER_REAL is forwarded");
+  memset(&real, 0, sizeof(real));
+  check(setitimer(ITIMER_REAL, &real, NULL) == 0, "disarm ITIMER_REAL");
+  drain(SIGALRM);
+  pthread_sigmask(SIG_SETMASK, &previous, NULL);
+}
+
+// A deleted timer's queued RT record is dropped; records around it stay in order.
+static void posix_timer_delete_pending(void) {
+  const int sig = SIGRTMIN;
+  sigset_t mask = one(sig), previous;
+  if (pthread_sigmask(SIG_BLOCK, &mask, &previous) != 0) {
+    check(0, "block RT signal for a pending timer record");
+    return;
+  }
+  timer_t timer;
+  if (!signal_timer(sig, 35, &timer)) {
+    check(0, "create an RT POSIX timer");
+    pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return;
+  }
+  union sigval value = {.sival_int = 801};
+  siginfo_t info = {0};
+  check(sigqueue(getpid(), sig, value) == 0 && arm_ms(timer, 10, 0),
+        "queue an RT record before arming the timer");
+  for (int i = 0; i < 6; ++i) step();
+  value.sival_int = 802;
+  check(sigqueue(getpid(), sig, value) == 0, "queue an RT record after the timer record");
+  check(timer_delete(timer) == 0, "delete the timer while its record is pending");
+  check(deleted_timer_rejected(timer), "deleted RT timer is rejected with EINVAL");
+  check(take(sig, &info, 2) == sig && info.si_code == SI_QUEUE && info.si_value.sival_int == 801 &&
+        take_after_delete(sig, &info, 2, 35) == sig && info.si_code == SI_QUEUE &&
+        info.si_value.sival_int == 802, "deleting a timer keeps the surrounding RT records in order");
+  check(take(sig, &info, 0) == -1 && errno == EAGAIN, "deleted timer record is never delivered");
+  pthread_sigmask(SIG_SETMASK, &previous, NULL);
+}
+
+// Independent timers on one standard signal keep one record each, with their
+// own overruns; deleting one drops only its own record.
+static void posix_timer_shared_signal(void) {
+  const int sig = SIGUSR1;
+  sigset_t mask = one(sig), previous;
+  if (pthread_sigmask(SIG_BLOCK, &mask, &previous) != 0) {
+    check(0, "block a standard signal shared by two timers");
+    return;
+  }
+  timer_t first, second;
+  if (!signal_timer(sig, 31, &first)) {
+    check(0, "create the first timer on a shared signal");
+    pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return;
+  }
+  if (!signal_timer(sig, 32, &second)) {
+    check(0, "create the second timer on a shared signal");
+    timer_delete(first);
+    pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return;
+  }
+  check(arm_ms(first, 10, 10) && arm_ms(second, 15, 20), "arm two periodic timers on one signal");
+  for (int i = 0; i < 10; ++i) step();
+  int values = 0, overruns = 1;
+  for (int i = 0; i < 2; ++i) {
+    siginfo_t info = {0};
+    if (take(sig, &info, 2) != sig || info.si_code != SI_TIMER) continue;
+    const int own = info.si_value.sival_int;
+    values |= own == 31 ? 1 : own == 32 ? 2 : 4;
+    overruns &= timer_getoverrun(own == 31 ? first : second) >= 1;
+  }
+  check(values == 3 && overruns, "each timer on one standard signal keeps its own record and overruns");
+  check(timer_delete(first) == 0 && timer_delete(second) == 0, "delete both periodic timers");
+  check(deleted_timers_silent(sig, 2), "deleted periodic timers leave no notification");
+
+  siginfo_t info = {0};
+  check(signal_timer(sig, 33, &first) && signal_timer(sig, 34, &second) &&
+        arm_ms(first, 10, 0) && arm_ms(second, 10, 0), "arm two one-shot timers on one signal");
+  for (int i = 0; i < 6; ++i) step();
+  check(timer_delete(first) == 0, "delete one timer while both records are pending");
+  check(take_after_delete(sig, &info, 2, 33) == sig && info.si_code == SI_TIMER &&
+        info.si_value.sival_int == 34, "the other timer's record survives the deletion");
+  check(timer_delete(second) == 0 && deleted_timers_silent(sig, 1),
+        "the deleted timer's record is dropped without a substitute");
+  pthread_sigmask(SIG_SETMASK, &previous, NULL);
+}
+
+static atomic_int timer_handler_calls;
+static void count_timer_signal(int sig) {
+  if (sig == SIGUSR2) atomic_fetch_add_explicit(&timer_handler_calls, 1, memory_order_relaxed);
+}
+
+// An unblocked plain handler runs once per expiry of a non-SIGALRM timer; on
+// Gesher the signal worker dequeues only that timer record and dispatches it.
+static void posix_timer_handler(void) {
+  struct sigaction action = {0}, old_action = {0};
+  action.sa_handler = count_timer_signal;
+  sigemptyset(&action.sa_mask);
+  if (sigaction(SIGUSR2, &action, &old_action) != 0) {
+    check(0, "install a handler for a timer signal");
+    return;
+  }
+  timer_t timer;
+  if (!signal_timer(SIGUSR2, 36, &timer)) {
+    check(0, "create a timer for an unblocked handler");
+    sigaction(SIGUSR2, &old_action, NULL);
+    return;
+  }
+  check(arm_ms(timer, 10, 0), "arm a one-shot timer for an unblocked handler");
+  for (int i = 0; i < 200 && atomic_load_explicit(&timer_handler_calls, memory_order_relaxed) == 0; ++i)
+    step();
+  for (int i = 0; i < 5; ++i) step();
+  check(atomic_load_explicit(&timer_handler_calls, memory_order_relaxed) == 1,
+        "one-shot timer invokes the unblocked handler exactly once");
+  check(timer_delete(timer) == 0, "delete the handler timer");
+  sigaction(SIGUSR2, &old_action, NULL);
+}
+
+static timer_t self_deleting_timer;
+static atomic_int self_delete_calls;
+static atomic_int self_delete_result;
+static void delete_own_timer(union sigval value) {
+  if (value.sival_int != 2026) return;
+  atomic_fetch_add_explicit(&self_delete_calls, 1, memory_order_acq_rel);
+  atomic_store_explicit(&self_delete_result, timer_delete(self_deleting_timer),
+                        memory_order_release);
+}
+
+// A SIGEV_THREAD callback may delete its own periodic timer; no period follows.
+// The 500 ms period keeps glibc's thread-per-expiry from starting a second
+// callback before the first one's timer_delete runs on a loaded machine.
+static void posix_timer_self_delete(void) {
+  struct sigevent ev;
+  memset(&ev, 0, sizeof(ev));
+  ev.sigev_notify = SIGEV_THREAD;
+  ev.sigev_notify_function = delete_own_timer;
+  ev.sigev_value.sival_int = 2026;
+  atomic_store_explicit(&self_delete_result, -2, memory_order_relaxed);
+  if (timer_create(CLOCK_MONOTONIC, &ev, &self_deleting_timer) != 0) {
+    check(0, "create a callback timer that deletes itself");
+    return;
+  }
+  check(arm_ms(self_deleting_timer, 10, 500), "arm a periodic self-deleting callback");
+  for (int i = 0; i < 200 && atomic_load_explicit(&self_delete_calls, memory_order_acquire) == 0; ++i)
+    step();
+  for (int i = 0; i < 60; ++i) step();
+  check(atomic_load_explicit(&self_delete_calls, memory_order_acquire) == 1 &&
+        atomic_load_explicit(&self_delete_result, memory_order_acquire) == 0,
+        "SIGEV_THREAD callback deletes its own timer and runs no further period");
+}
+
+static void posix_timer_contract(void) {
+  struct sigevent ev = {0};
+  timer_t timer;
+  struct itimerspec spec = {0}, old = {0}, current = {0};
+
+  ev.sigev_notify = SIGEV_NONE;
+  if (timer_create(CLOCK_MONOTONIC, &ev, &timer) != 0) {
+    check(0, "create a POSIX timer without notification");
+    return;
+  }
+  check(timer_gettime(timer, &current) == 0 && current.it_value.tv_sec == 0 &&
+        current.it_value.tv_nsec == 0, "new timer is disarmed");
+  spec.it_value.tv_sec = 2;
+  check(timer_settime(timer, 0, &spec, &old) == 0 &&
+        old.it_value.tv_sec == 0 && old.it_value.tv_nsec == 0,
+        "arm timer and return old disarmed value");
+  check(timer_gettime(timer, &current) == 0 && current.it_value.tv_sec >= 1,
+        "armed timer has a real remaining duration");
+  spec.it_value.tv_nsec = 1000000000;
+  errno = 0;
+  check(timer_settime(timer, 0, &spec, NULL) == -1 && errno == EINVAL,
+        "invalid nanoseconds fail without changing timer");
+  memset(&spec, 0, sizeof(spec));
+  check(timer_settime(timer, 0, &spec, &old) == 0 &&
+        (old.it_value.tv_sec > 0 || old.it_value.tv_nsec > 0), "disarm returns remaining time");
+  check(timer_delete(timer) == 0, "delete the first timer");
+
+  int sig = SIGRTMIN;
+  sigset_t mask = one(sig), previous;
+  if (pthread_sigmask(SIG_BLOCK, &mask, &previous) != 0) {
+    check(0, "block timer notification signal");
+    return;
+  }
+  memset(&ev, 0, sizeof(ev));
+  ev.sigev_notify = SIGEV_SIGNAL;
+  ev.sigev_signo = sig;
+  ev.sigev_value.sival_int = 12345;
+  if (timer_create(CLOCK_MONOTONIC, &ev, &timer) != 0) {
+    check(0, "create signal timer");
+    pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return;
+  }
+  spec.it_value.tv_nsec = 20000000;
+  spec.it_interval.tv_nsec = 20000000;
+  check(timer_settime(timer, 0, &spec, NULL) == 0, "arm a periodic signal timer");
+  for (int i = 0; i < 12; ++i) step();
+  siginfo_t info = {0};
+  check(take(sig, &info, 2) == sig && info.si_code == SI_TIMER &&
+        info.si_value.sival_int == 12345, "timer notification contains SI_TIMER and original value");
+  check(timer_getoverrun(timer) >= 1, "blocked periodic expirations report overruns");
+  check(take(sig, &info, 2) == sig, "periodic notification fires again after dequeue");
+  memset(&spec, 0, sizeof(spec));
+  check(timer_settime(timer, 0, &spec, NULL) == 0, "disarm periodic timer");
+  check(timer_delete(timer) == 0, "delete periodic timer");
+  drain(sig);
+  pthread_sigmask(SIG_SETMASK, &previous, NULL);
+
+  memset(&ev, 0, sizeof(ev));
+  ev.sigev_notify = SIGEV_THREAD;
+  ev.sigev_notify_function = posix_timer_callback;
+  ev.sigev_value.sival_int = 1976;
+  if (timer_create(CLOCK_REALTIME, &ev, &timer) != 0) {
+    check(0, "create callback timer");
+    return;
+  }
+  check(clock_gettime(CLOCK_REALTIME, &spec.it_value) == 0, "read realtime for absolute timer");
+  spec.it_value.tv_nsec += 40000000;
+  if (spec.it_value.tv_nsec >= 1000000000) {
+    ++spec.it_value.tv_sec;
+    spec.it_value.tv_nsec -= 1000000000;
+  }
+  check(timer_settime(timer, TIMER_ABSTIME, &spec, NULL) == 0, "arm absolute one-shot callback");
+  for (int i = 0; i < 200 && atomic_load_explicit(&posix_timer_calls, memory_order_acquire) == 0; ++i)
+    step();
+  check(atomic_load_explicit(&posix_timer_calls, memory_order_acquire) == 1,
+        "guest callback executes with the original sigval exactly once");
+  check(timer_delete(timer) == 0, "delete callback timer");
+  posix_timer_alarm();
+  posix_timer_delete_pending();
+  posix_timer_shared_signal();
+  posix_timer_handler();
+  posix_timer_self_delete();
+}
+#endif
+
 int main(int argc, char** argv) {
   if (argc < 2) return 2;
+  if (strcmp(argv[1], "self-kill") == 0) {
+    if (kill(getpid(), 0) != 0) return 3;
+    puts("realtime contract: self SIGKILL");
+    if (fflush(stdout) != 0) return 4;
+    kill(getpid(), SIGKILL);
+    puts("FAIL self SIGKILL returned");
+    return 1;
+  }
   if (strcmp(argv[1], "--child-remote-capability") == 0) {
 #if !defined(_WIN32)
     if (write(3, "R", 1) != 1) return 4;
@@ -768,6 +1148,7 @@ int main(int argc, char** argv) {
   else if (strcmp(argv[1], "remote-capabilities") == 0) remote_capabilities(argc >= 3 ? argv[2] : argv[0]);
 #if !defined(_WIN32)
   else if (strcmp(argv[1], "interval-timer") == 0) interval_timer();
+  else if (strcmp(argv[1], "posix-timer") == 0) posix_timer_contract();
   else if (argc == 3 && strcmp(argv[1], "cross") == 0) cross_process(argv[2]);
   else if (argc == 3 && strcmp(argv[1], "stop") == 0) stop_continue(argv[2]);
   else if (argc == 3 && strcmp(argv[1], "status") == 0) exit_status(argv[2]);

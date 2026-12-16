@@ -31,6 +31,10 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Installed packages, as PackageManagerService installs them: the APK is copied into
@@ -83,6 +87,14 @@ final class Installer {
     private static final String ATTRIBUTION = "# install-source\t";
     private record Attribution(String owner, PackageInstallSource source) { }
     private final Map<String, Attribution> mAttributions;
+    // Content digests of the APKs published at install: "# code-digest", package, code
+    // directory name, then "file=SHA-256" pairs. They detect accidental corruption of
+    // installed code (a damaged or half-restored file, an added or removed split). They are
+    // not a security boundary: the registry and the code are files of the Windows user's
+    // profile, which any process of that user, including the apps Gesher runs, can rewrite.
+    private static final String CODE_DIGEST = "# code-digest\t";
+    static IOException sTestCodeManifestFailure;
+    private final Map<String, String[]> mCodeDigests;
     private boolean mRemovalActive;
 
     private Installer(PackageManagerService pm, ActivityTaskManagerService atm,
@@ -91,6 +103,66 @@ final class Installer {
         mAtm = atm;
         mEntries = entries;
         mAttributions = readAttributions();
+        mCodeDigests = readCodeRows();
+    }
+
+    private static Map<String, String[]> readCodeRows() throws IOException {
+        Map<String, String[]> digests = new LinkedHashMap<>();
+        File file = registry();
+        if (!file.isFile()) return digests;
+        for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+            if (line.startsWith(CODE_DIGEST)) {
+                String[] fields = line.substring(CODE_DIGEST.length()).split("\t", -1);
+                if (fields.length == 3) digests.put(fields[0], new String[] {fields[1], fields[2]});
+            }
+        }
+        return digests;
+    }
+
+    /** Read the existing immutable install digests without acquiring Installer under PM. */
+    static Map<String, String[]> resourceCodeRows() throws IOException {
+        var path = new File(new File(Device.dataDir()).getCanonicalFile(), REGISTRY).toPath();
+        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return Map.of();
+        if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || !path.equals(path.toFile().getCanonicalFile().toPath()))
+            throw new IOException("Invalid installed code registry");
+        try {
+            var before = android.system.Os.lstat(path.toString());
+            if (before.st_nlink != 1 || before.st_size < 0 || before.st_size > 512 * 1024 * 1024)
+                throw new IOException("Invalid installed code registry object");
+            byte[] bytes;
+            try (var input = Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                bytes = input.readNBytes((int) before.st_size + 1);
+            }
+            var after = android.system.Os.lstat(path.toString());
+            if (bytes.length != before.st_size || before.st_dev != after.st_dev || before.st_ino != after.st_ino
+                    || before.st_size != after.st_size || after.st_nlink != 1
+                    || before.st_mtim.tv_sec != after.st_mtim.tv_sec || before.st_mtim.tv_nsec != after.st_mtim.tv_nsec)
+                throw new IOException("Installed code registry changed during resource publication");
+            String text = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            Map<String, String[]> result = new LinkedHashMap<>();
+            for (String line : text.split("\\r?\\n")) {
+                if (!line.startsWith(CODE_DIGEST)) continue;
+                String[] fields = line.substring(CODE_DIGEST.length()).split("\t", -1);
+                if (fields.length != 3 || result.put(fields[0], new String[] {fields[1], fields[2]}) != null)
+                    throw new IOException("Malformed installed code registry digest");
+            }
+            return result;
+        } catch (android.system.ErrnoException failure) { throw new IOException(failure); }
+    }
+
+    /** "base.apk=SHA-256;split_x.apk=SHA-256" over the APKs a package runs from. */
+    private static String codeManifest(String codePath) throws IOException {
+        // Set only by tests (reflection) to stand for a file that cannot be read right now,
+        // such as one an antivirus scanner holds open.
+        if (sTestCodeManifestFailure != null) throw sTestCodeManifestFailure;
+        StringBuilder manifest = new StringBuilder();
+        for (String path : apksOf(codePath)) {
+            if (manifest.length() > 0) manifest.append(';');
+            manifest.append(new File(path).getName()).append('=')
+                    .append(com.gesher.app.ApkCode.sha256(new File(path)));
+        }
+        return manifest.toString();
     }
 
     private static File registry() {
@@ -98,6 +170,13 @@ final class Installer {
     }
 
     /** Build installed code paths in the same physical namespace the parser validates. */
+    static java.nio.file.Path createAddonCode(String name) throws IOException {
+        if (!MicrogAddons.PACKAGES.contains(name)) throw new IllegalArgumentException("Invalid addon slot");
+        var root = codeRoot().toPath();
+        Files.createDirectories(root);
+        return Files.createTempDirectory(root, name + "-");
+    }
+
     private static File codeRoot() throws IOException {
         // On Windows, /mnt/<current-drive>/x and /x name the same directory;
         // canonicalization also expands host short names and preserves disk casing.
@@ -176,6 +255,12 @@ final class Installer {
     }
 
     private void writeRegistry() throws IOException {
+        writeRegistry(mEntries, mAttributions, mCodeDigests);
+    }
+
+    private static void writeRegistry(Map<String, Entry> entries,
+            Map<String, Attribution> attributions, Map<String, String[]> codeDigests)
+            throws IOException {
         File f = registry();
         Files.createDirectories(f.toPath().getParent());
         File tmp = new File(f.getPath() + ".tmp");
@@ -185,14 +270,21 @@ final class Installer {
                     Writer w = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
                 created = true;
                 w.write("# package\tcode path\tfirst install\tlast update\tinstall attribution (Gesher, ADR 0026)\n");
-                for (Entry e : mEntries.values()) {
+                for (Entry e : entries.values()) {
                     String source = e.installSource.encode();
                     w.write(e.packageName + "\t" + e.codePath + "\t" + e.firstInstallTime + "\t"
                             + e.lastUpdateTime + (source.isEmpty() ? "" : "\t" + source) + "\n");
                 }
-                for (Map.Entry<String, Attribution> row : mAttributions.entrySet()) {
+                for (Map.Entry<String, Attribution> row : attributions.entrySet()) {
                     w.write(ATTRIBUTION + row.getKey() + "\t" + row.getValue().owner() + "\t"
                             + row.getValue().source().encode() + "\n");
+                }
+                for (Map.Entry<String, String[]> row : codeDigests.entrySet()) {
+                    Entry e = entries.get(row.getKey());
+                    // A digest describes one code directory; drop it with its package.
+                    if (e == null || !new File(e.codePath).getName().equals(row.getValue()[0])) continue;
+                    w.write(CODE_DIGEST + row.getKey() + "\t" + row.getValue()[0] + "\t"
+                            + row.getValue()[1] + "\n");
                 }
                 w.flush(); out.getFD().sync();
             }
@@ -256,7 +348,7 @@ final class Installer {
         Map<String, Entry> entries = readRegistry();
         Map<String, String> installed = new LinkedHashMap<>();
         for (Entry entry : entries.values()) installed.put(entry.packageName, entry.codePath);
-        PackageRemovalStorage.recover(installed);
+        PackageRemovalStorage.recover(installed, SystemServer.isProtectedDevice());
         // Code directories no entry names: an uninstall or update that could not delete
         // them (a file still open), or one that did not finish.
         java.util.Set<String> kept = new java.util.HashSet<>();
@@ -264,23 +356,123 @@ final class Installer {
         File[] dirs = codeRoot().listFiles();
         if (dirs != null) {
             for (File d : dirs) {
-                if (d.isDirectory() && !kept.contains(d.getName())) {
+                if (d.isDirectory() && !kept.contains(d.getName())
+                        && !PackageRemovalStorage.reserves(d.toPath())) {
                     SystemServer.log("removing " + d + ": no installed package's");
                     deleteTree(d);
                 }
             }
         }
-        for (Entry e : entries.values()) {
-            try {
-                ApkPackage installedPackage = open(e);
-                ContactsProviderSupport.checkPackageAdmission(installedPackage);
-                result.add(installedPackage);
-            } catch (Exception ex) {
-                SystemServer.log("installed package " + e.packageName + " at " + e.codePath
-                        + " could not be loaded: " + ex);
+        // Installed code is published read-only (Android 14's dynamic-code rule). Code an
+        // older release left writable, or whose attribute was lost since (a restore, a sync
+        // tool), is verified against its recorded digest and made read-only again at every
+        // boot; a package whose code cannot be checked now is kept and tried again.
+        Map<String, String[]> digests = readCodeRows();
+        boolean[] digestsChanged = {false};
+        List<Entry> list = new ArrayList<>(entries.values());
+        if (list.size() <= 1) {
+            for (Entry e : list) {
+                try {
+                    ApkPackage installedPackage = open(e);
+                    ContactsProviderSupport.checkPackageAdmission(installedPackage);
+                    if (repairLoaded(e, digests, digestsChanged)) result.add(installedPackage);
+                } catch (Exception ex) {
+                    SystemServer.log("installed package " + e.packageName + " at " + e.codePath
+                            + " could not be loaded: " + ex);
+                }
+            }
+            if (digestsChanged[0]) writeRegistry(entries, readAttributions(), digests);
+            return result;
+        }
+        int workers = Math.min(list.size(),
+                Math.min(4, Math.max(2, Runtime.getRuntime().availableProcessors())));
+        ExecutorService pool = Executors.newFixedThreadPool(workers, r -> {
+            Thread t = new Thread(r, "pkg-scan");
+            t.setDaemon(true);
+            return t;
+        });
+        List<Future<ApkPackage>> futures = new ArrayList<>(list.size());
+        try {
+            for (Entry e : list) {
+                futures.add(pool.submit((Callable<ApkPackage>) () -> {
+                    ApkPackage installedPackage = open(e);
+                    ContactsProviderSupport.checkPackageAdmission(installedPackage);
+                    return installedPackage;
+                }));
+            }
+            for (int i = 0; i < list.size(); i++) {
+                Entry e = list.get(i);
+                try {
+                    ApkPackage installedPackage = futures.get(i).get();
+                    // Digests are shared state: repair on this thread, after the parallel opens.
+                    if (repairLoaded(e, digests, digestsChanged)) result.add(installedPackage);
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    if (ex.getCause() instanceof Error err) throw err;
+                    SystemServer.log("installed package " + e.packageName + " at " + e.codePath
+                            + " could not be loaded: " + ex.getCause());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Interrupted while loading installed packages", ex);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        if (digestsChanged[0]) writeRegistry(entries, readAttributions(), digests);
+        return result;
+    }
+
+    /** Repairs one loaded package's code; false when it is corrupted and must not be loaded. */
+    private static boolean repairLoaded(Entry e, Map<String, String[]> digests, boolean[] changed) {
+        try {
+            if (repairCodeReadOnly(e, digests)) changed[0] = true;
+            return true;
+        } catch (IOException cannotVerify) {
+            SystemServer.log("cannot verify the installed code of " + e.packageName
+                    + " now: " + cannotVerify);
+            return true;
+        } catch (SecurityException corrupted) {
+            SystemServer.log("installed package " + e.packageName + " at " + e.codePath
+                    + " could not be loaded: " + corrupted);
+            return false;
+        }
+    }
+
+    /**
+     * Makes {@code e}'s writable APKs read-only after checking them against the digest
+     * recorded at install; code installed by a release that recorded none gets the code
+     * that just parsed and passed admission as its baseline. Nothing is hashed when every
+     * APK is already read-only. A mismatch, or an APK that was added or removed, is corrupted
+     * code: {@link SecurityException}, and nothing is marked. An {@link IOException} means
+     * the files could not be read now. Returns whether a digest was recorded.
+     */
+    private static boolean repairCodeReadOnly(Entry e, Map<String, String[]> digests)
+            throws IOException {
+        String[] apks = apksOf(e.codePath);
+        boolean writable = false;
+        for (String path : apks) writable |= new File(path).canWrite();
+        if (!writable) return false;
+        String directory = new File(e.codePath).getName();
+        String actual = codeManifest(e.codePath);
+        String[] recorded = digests.get(e.packageName);
+        boolean record = false;
+        if (recorded != null && recorded[0].equals(directory)) {
+            if (!recorded[1].equals(actual)) {
+                throw new SecurityException("INSTALLED_CODE_CORRUPT: the APKs of " + e.packageName
+                        + " in " + e.codePath + " differ from the ones installed");
+            }
+        } else {
+            digests.put(e.packageName, new String[] {directory, actual});
+            record = true;
+        }
+        for (String path : apks) {
+            File file = new File(path);
+            if (file.canWrite() && !file.setReadOnly()) {
+                // Not fatal: the runtime refuses to load it where Android would.
+                SystemServer.log("cannot make installed APK read-only: " + file);
             }
         }
-        return result;
+        return record;
     }
 
     /** The installer of the system server's package manager (after loadInstalled). */
@@ -512,7 +704,18 @@ final class Installer {
         // thereby turn recoverable old data into a committed deletion.
         recoverRemovals();
         File source = new File(apk);
-        if (!source.isFile()) throw new IllegalArgumentException("no such file: " + apk);
+        if (!source.isFile()) {
+            // File.isFile also returns false for metadata/access failures.
+            // Preserve the actual native cause instead of claiming absence.
+            final android.system.StructStat metadata;
+            try { metadata = android.system.Os.stat(apk); }
+            catch (android.system.ErrnoException failure) {
+                throw new IllegalArgumentException("cannot inspect APK source (stat errno "
+                        + failure.errno + "): " + apk, failure);
+            }
+            throw new IllegalArgumentException("APK source failed regular-file check (stat mode "
+                    + Integer.toOctalString(metadata.st_mode) + "): " + apk);
+        }
         final File original = source;
         // Explicit installs verify supplied bytes, including a same-size/time replacement.
         // An ordinary launch may reuse the recorded source without restoring a removed exemption.
@@ -520,8 +723,22 @@ final class Installer {
         if (recorded != null) {
             ApkPackage parsed = ApkPackage.parseCodeDirectory(recorded.codePath);
             ContactsProviderSupport.checkPackageAdmission(parsed);
-            return unchanged(apk, recorded.packageName, parsed, recorded, null, restrictedAllowlist,
-                    authorize);
+            // Only path, size and time matched: verify the installed code against its recorded
+            // digest first. Corrupted code does not fail every launch; it falls through to the
+            // byte comparison below, which reinstalls it (or refuses) on what it compares.
+            boolean intact = true;
+            try {
+                if (repairCodeReadOnly(recorded, mCodeDigests)) writeRegistry();
+            } catch (SecurityException corrupted) {
+                intact = false;
+                SystemServer.log("install " + apk + ": " + corrupted.getMessage());
+            } catch (IOException cannotVerify) {
+                SystemServer.log("install " + apk + ": cannot verify the installed code now: " + cannotVerify);
+            }
+            if (intact) {
+                return unchanged(apk, recorded.packageName, parsed, recorded, null, restrictedAllowlist,
+                        authorize);
+            }
         }
         File tempDir = null;
         File pendingCode = null;
@@ -611,8 +828,15 @@ final class Installer {
                     && (sessionMetadata == null || sessionMetadata.matches(new File(old.codePath)))
                     && mPm.get(pkg) != null) {
                 if (confirmation == null) recordSource(original, pkg, old.codePath);
+                // A lone base keeps the installed splits without reading them: their bytes
+                // were not compared, so the existing digest must keep covering them.
+                String[] installedSplits = new File(old.codePath).list(
+                        (dir, name) -> name.startsWith("split_") && name.endsWith(".apk"));
+                boolean splitsUncompared = (incomingSplits == null || incomingSplits.length == 0)
+                        && installedSplits != null && installedSplits.length > 0;
                 return unchanged(apk, pkg, ApkPackage.parseCodeDirectory(old.codePath), old,
-                        installSource, restrictedAllowlist, authorize, explicitInstall);
+                        installSource, restrictedAllowlist, authorize, explicitInstall,
+                        !splitsUncompared);
             }
             int n = 1;
             if (old != null) {
@@ -640,8 +864,10 @@ final class Installer {
             pendingPackage = pkg;
             File base = new File(code, "base.apk");
             boolean syncCode = sessionMetadata != null;
-            copy(source, base, syncCode);
-            if (metadata.isFile()) copy(metadata, new File(code, "base.dm"), syncCode);
+            com.gesher.app.ApkCode.copy(source, base, syncCode, true);
+            if (metadata.isFile()) {
+                com.gesher.app.ApkCode.copy(metadata, new File(code, "base.dm"), syncCode, false);
+            }
             if (incomingSplits != null) {
                 for (File split : incomingSplits) {
                     String targetName = splitFileName(split);
@@ -649,10 +875,10 @@ final class Installer {
                     if (!target.createNewFile()) {
                         throw new IOException("Conflicting split filenames: " + targetName);
                     }
-                    copy(split, target, syncCode);
+                    com.gesher.app.ApkCode.copy(split, target, syncCode, true);
                     File splitMetadata = dexMetadata(split);
-                    if (splitMetadata.isFile()) copy(splitMetadata,
-                            new File(code, InstallSessionMetadata.dexName(targetName)), syncCode);
+                    if (splitMetadata.isFile()) com.gesher.app.ApkCode.copy(splitMetadata,
+                            new File(code, InstallSessionMetadata.dexName(targetName)), syncCode, false);
                 }
             }
             if (sessionMetadata != null) sessionMetadata.copyTo(code);
@@ -690,6 +916,8 @@ final class Installer {
             for (String file : apks) libs += NativeLibs.extract(file, libDir, abi);
             // dexopt, as the package manager runs it at install (Dexopt; ADR 0054).
             Dexopt.onInstall(pkg, code.getPath(), staged.sharedLibraries);
+            // The identity of the bytes published, checked when older code is migrated.
+            String[] publishedDigest = {code.getName(), codeManifest(code.getPath())};
             long now = System.currentTimeMillis();
             Entry entry = new Entry(pkg, code.getPath(), old != null ? old.firstInstallTime : now,
                     now, installSource == null ? PackageInstallSource.UNKNOWN : installSource);
@@ -707,12 +935,13 @@ final class Installer {
                 installed.prepareInstallDataDirectories(old != null || previous != null);
                 // Keep the running generation until parsing and native extraction succeed.
                 if (old != null || previous != null) mAtm.forceStopPackage(pkg);
+                LegacyKeyStoreArchive.prepare(previous != null ? previous : installed);
                 if (previous != null && !previous.hasVerifiedSigningIdentity()) {
                     mPm.permissions().forgetPackage(pkg);
                     NotificationManagerService notifications = NotificationManagerService.sLast;
                     if (notifications != null) notifications.packageRemoved(pkg);
                 }
-                publishInstalled(entry, installed);
+                publishInstalled(entry, installed, publishedDigest);
                 return null;
             });
             if (old != null && !old.codePath.equals(entry.codePath)) {
@@ -753,12 +982,17 @@ final class Installer {
 
     /** Owner creation can fail; finish it before committing the installed registry. */
     private void publishInstalled(Entry entry, ApkPackage installed) throws IOException {
+        publishInstalled(entry, installed, null);
+    }
+
+    private void publishInstalled(Entry entry, ApkPackage installed, String[] codeDigest)
+            throws IOException {
         synchronized (mPm) {
             try (PackageUids.Admission identity = mPm.prepareAdd(installed)) {
                 identity.commit();
                 // A failed registry write rolls back both attribution below and
                 // the unaccepted UID/signer membership transaction on close.
-                commitEntry(entry);
+                commitEntry(entry, codeDigest);
                 identity.acceptPublished();
                 mPm.publishPrepared(installed, this);
             }
@@ -766,12 +1000,18 @@ final class Installer {
         Dexopt.packagesChanged();
     }
 
-    private void commitEntry(Entry entry) throws IOException {
+    private void commitEntry(Entry entry, String[] codeDigest) throws IOException {
         Entry previous = mEntries.put(entry.packageName, entry);
         Attribution metadata = mAttributions.remove(entry.packageName);
+        String[] previousDigest = codeDigest == null ? null
+                : mCodeDigests.put(entry.packageName, codeDigest);
         try {
             writeRegistry();
         } catch (IOException | RuntimeException failure) {
+            if (codeDigest != null) {
+                if (previousDigest == null) mCodeDigests.remove(entry.packageName);
+                else mCodeDigests.put(entry.packageName, previousDigest);
+            }
             if (previous == null) mEntries.remove(entry.packageName);
             else mEntries.put(entry.packageName, previous);
             if (metadata != null) mAttributions.put(entry.packageName, metadata);
@@ -795,17 +1035,41 @@ final class Installer {
     private String[] unchanged(String apk, String pkg, ApkPackage parsed, Entry old,
             PackageInstallSource installSource, java.util.Collection<String> restrictedAllowlist,
             Runnable authorize) throws Exception {
+        // Only the recorded path, size and time were compared, not the bytes.
         return unchanged(apk, pkg, parsed, old, installSource, restrictedAllowlist, authorize,
-                installSource != null);
+                installSource != null, false);
+    }
+
+    /** The caller compared the incoming bytes with the installed ones. */
+    private String[] unchanged(String apk, String pkg, ApkPackage parsed, Entry old,
+            PackageInstallSource installSource, java.util.Collection<String> restrictedAllowlist,
+            Runnable authorize, boolean explicitInstall) throws Exception {
+        return unchanged(apk, pkg, parsed, old, installSource, restrictedAllowlist, authorize,
+                explicitInstall, true);
     }
 
     private String[] unchanged(String apk, String pkg, ApkPackage parsed, Entry old,
             PackageInstallSource installSource, java.util.Collection<String> restrictedAllowlist,
-            Runnable authorize, boolean explicitInstall) throws Exception {
+            Runnable authorize, boolean explicitInstall, boolean bytesCompared) throws Exception {
         String[] result = commitAuthorized(authorize, () -> {
             Entry entry = old.withInstallSource(installSource);
             SystemServer.log("install " + apk + ": " + pkg + " is installed, unchanged ("
                     + old.codePath + ")");
+            // Restore a lost read-only attribute. Bytes that were compared with the installed
+            // ones make the installed code the baseline, so a fresh digest is recorded. A launch
+            // that matched only the recorded path, size and time keeps and verifies the
+            // existing digest instead of re-baselining on whatever is installed.
+            String[] savedDigest = bytesCompared ? mCodeDigests.remove(pkg) : null;
+            boolean digestRecorded = false;
+            try {
+                digestRecorded = repairCodeReadOnly(old, mCodeDigests);
+            } catch (IOException cannotVerify) {
+                // Unreadable right now: the code is checked again at the next boot.
+                SystemServer.log("install " + pkg + ": cannot verify the installed code now: " + cannotVerify);
+            } finally {
+                if (!digestRecorded && savedDigest != null) mCodeDigests.put(pkg, savedDigest);
+            }
+            if (digestRecorded) writeRegistry();
             // A byte-identical APK can depend on changed XML, jar bytes or loader policy.
             boolean libraryChange = !parsed.sharedLibraries.matchesArtifacts(Dexopt.oatDir(old.codePath));
             boolean recompile = libraryChange || !new File(Dexopt.oatDir(old.codePath), "base.odex").isFile();
@@ -830,7 +1094,7 @@ final class Installer {
                     installed.setSystemAddon(true);
                 }
                 installed.prepareInstalledDataDirectories();
-                if (entry != old) publishInstalled(entry, installed);
+                if (entry != old) publishInstalled(entry, installed, null);
                 else mPm.add(installed, this);
             } else {
                 if (entry != old) {
@@ -1012,10 +1276,15 @@ final class Installer {
         if (e == null) return false;
         ApkPackage target = mPm.get(packageName);
         if (!ordinaryInstalled(target)) throw new SecurityException("System or nonpersistent package");
+        // removePrepared clears the package's enabled state after publication.
+        // Native retirement must still name this exact installation generation.
+        final java.util.UUID removalOwner = ProtectedRuntime.enabled()
+                ? java.util.UUID.fromString(target.enabledStateOwner()) : null;
+        String container = AppSandbox.installationContainer(target);
         PackageRemovalStorage quarantine = new PackageRemovalStorage(packageName, e.codePath);
         mPm.beginPackageRemoval(target);
         mRemovalActive = true;
-        boolean committed = false, restored = false;
+        boolean committed = false, restored = false, nativeAttempted = false, nativeStopped = false;
         Attribution metadata = mAttributions.get(packageName);
         try {
             Dexopt.packageChanging(packageName);
@@ -1030,8 +1299,19 @@ final class Installer {
             if (notifications != null) notifications.packageRemoved(packageName);
             // Retire any background start already queued while capabilities were canceled.
             mAtm.forceStopPackage(packageName);
+            if (SystemServer.isProtectedDevice()) {
+                quarantine.beginNativeFence(target.enabledStateOwner());
+                nativeAttempted = true;
+                nativeStopped = Zygote.changeProtectedInstallation(target, true);
+                if (!nativeStopped) {
+                    throw new IOException("Could not revoke native process identity for " + packageName);
+                }
+                quarantine.acknowledgeNativeStop(target.enabledStateOwner());
+            }
             try (PackageUids.Admission identity = PackageUids.prepareRetire(target)) {
-                quarantine.stage();
+                quarantine.stage(nativeStopped ? (code, trash) ->
+                        Zygote.nativeHeldInstallationCode(Zygote.windowsPath(code.toString()),
+                                Zygote.windowsPath(trash.toString())) : null);
                 identity.commit();
                 mEntries.remove(packageName);
                 mAttributions.remove(packageName);
@@ -1044,8 +1324,20 @@ final class Installer {
             if (!committed) {
                 mEntries.put(packageName, e);
                 if (metadata != null) mAttributions.put(packageName, metadata);
-                try { quarantine.rollback(); restored = true; }
-                catch (IOException restore) { failure.addSuppressed(restore); }
+                try {
+                    if (nativeAttempted) quarantine.verifyRollbackOwner(target.enabledStateOwner());
+                    quarantine.rollback();
+                    if (nativeAttempted) {
+                        quarantine.verifyRestoredOwner(target.enabledStateOwner());
+                        if (!nativeStopped || !Zygote.changeProtectedInstallation(target, false)) {
+                            throw new IOException("Could not restore native process identity for " + packageName);
+                        }
+                        quarantine.releaseNativeFence();
+                    }
+                    restored = true;
+                    quarantine.discard();
+                }
+                catch (IOException | RuntimeException restore) { failure.addSuppressed(restore); }
             }
             throw failure;
         } finally {
@@ -1056,9 +1348,11 @@ final class Installer {
                 reconcileAccountRemovalsBestEffort();
             }
         }
-        quarantine.discard(); // Locked remnants stay private and are reaped at next boot.
+        if (removalOwner != null && !Zygote.retireProtectedInstallation(packageName, removalOwner))
+            throw new IOException("Package removal committed; native installation retirement remains pending for " + packageName);
+        quarantine.discardCommitted(); // Locked remnants stay private and are reaped at next boot.
         Dexopt.deleteProfiles(packageName);
-        AppSandbox.deleteContainer(packageName);
+        AppSandbox.deleteContainer(packageName, container);
         mPm.packageRemoved(target, this);
         SystemServer.log("uninstalled " + packageName + " (" + e.codePath + ")");
         return true;
@@ -1111,17 +1405,6 @@ final class Installer {
             total += n;
         }
         return total;
-    }
-
-    private static void copy(File from, File to, boolean sync) throws IOException {
-        byte[] buffer = new byte[64 * 1024];
-        try (InputStream in = new FileInputStream(from);
-                FileOutputStream out = new FileOutputStream(to)) {
-            for (int n; (n = in.read(buffer)) > 0; ) {
-                out.write(buffer, 0, n);
-            }
-            if (sync) out.getFD().sync();
-        }
     }
 
     /**

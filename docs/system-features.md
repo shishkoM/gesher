@@ -173,6 +173,7 @@ Not reported:
 
 | Feature | When | What backs it |
 | --- | --- | --- |
+| `android.software.app_widgets` | always | AppWidgetService and Gesher Widgets, the device's host (docs/app-widgets.md) |
 | `android.hardware.touchscreen`, `android.hardware.faketouch` | always | phone-sized window, mouse as touch (DeviceProfile); earlier decision |
 | `android.hardware.screen.portrait`, `.landscape` | always | windows rotate (docs/windows3.md) |
 | `android.hardware.touchscreen.multitouch`, `.multitouch.distinct` | Windows touch digitizer with ≥ 2 contacts (`SM_DIGITIZER` ready with integrated/external touch, `SM_MAXIMUMTOUCHES`) | WM_POINTER contacts become separate MotionEvent pointer ids (`compat/input/translate.cc`, up to 16) |
@@ -180,7 +181,7 @@ Not reported:
 | `android.hardware.audio.output` | an audio render endpoint that is active or an unplugged jack (MMDevice `eRender`, `DEVICE_STATE_ACTIVE \| DEVICE_STATE_UNPLUGGED`): CDD 7.8.2 requires the feature for a speaker or an audio output port, and forbids it without one | AudioTrack/AAudio/OpenSL to the WASAPI sink (docs/media.md). While there is no default endpoint (a jack with nothing in it) the engine plays to a null sink and retries every 5 s, so output starts when something is plugged in. Without any render endpoint (disabled or none) no output is claimed, and the audio APIs keep working as no-ops (CDD 7.8.2 C-2-2) |
 | `android.hardware.microphone` | an audio capture device | AudioRecord |
 | `android.hardware.ethernet` | a hardware wired Ethernet interface (`GetIfTable2`: `IF_TYPE_ETHERNET_CSMACD`, `NdisPhysicalMedium802_3`, `HardwareInterface`), connected or not | ConnectivityManager's `TRANSPORT_ETHERNET` networks (docs/network.md) |
-| `android.hardware.location`, `.location.network` | always | LocationManagerService, Windows location with IP fallback |
+| `android.hardware.location`, `.location.network` | always | LocationManagerService, Windows location (legacy IP fallback only outside the protected runtime) |
 | `android.hardware.location.gps` | Windows has a GNSS receiver (`WindowsLocation.hasGnssReceiver`) | the gps provider gets its fixes |
 | `android.hardware.bluetooth`, `.bluetooth_le` | Windows radio / LE support | docs/bluetooth.md |
 | `android.hardware.camera.any` | a Windows camera, or the selected-image camera while the Control Center's "Allow choosing an image from the PC instead of taking a photo" setting is on at the device's start (CONTRIBUTING.md, PR #487) | CameraService (docs/devices.md) |
@@ -200,7 +201,6 @@ promises. Absent (c): nothing implements it.
 
 | Feature | Status | What would be needed |
 | --- | --- | --- |
-| `android.software.app_widgets` | b | Discover providers, allocate and bind widget IDs, and deliver widget updates to a host. The AppWidgetManager Binder answers empty queries today. |
 | `android.hardware.audio.low_latency` | b | Proof of the CDD's latency limits (≤ 45 ms cold output, continuous output ≤ 45 ms, round trip) with the WASAPI shared-mode mixer; measurement on real hardware |
 | `android.hardware.audio.pro` | c | low_latency, plus ≤ 20 ms round trip, USB host audio and MIDI |
 | `android.hardware.audio.spatial.headtracking.low_latency` | c | a spatializer with head tracking |
@@ -229,7 +229,7 @@ promises. Absent (c): nothing implements it.
 | `android.hardware.consumerir`, `.uwb`, `.thread_network`, `.bluetooth_le.channel_sounding` | c | no service |
 | `android.hardware.gamepad` | c | no game controller input (XInput / GameInput to `SOURCE_GAMEPAD`) |
 | `android.hardware.faketouch.multitouch.*` | c | precision touchpad contacts are not delivered as separate pointers |
-| `android.hardware.vulkan.*`, `android.software.vulkan.deqp.level` | c | Vulkan is not built |
+| `android.hardware.vulkan.*`, `android.software.vulkan.deqp.level` | c | `libvulkan.so` bridges headless Vulkan 1.0 to the Windows Vulkan loader (docs/native-libs.md), but without Android surfaces, swapchains, external memory or a dEQP run, so no Vulkan feature or level is claimed |
 | `android.software.opengles.deqp.level` | c | dEQP is not run against Gesher's ANGLE |
 | `android.hardware.opengles.aep` | c | see "OpenGL ES version" |
 | `android.hardware.type.pc` | open question | Gesher presents a phone (DeviceProfile, `touchscreen`, Pixel build properties). `type.pc` makes apps and Play treat it as a ChromeOS-style PC (keyboard and mouse first, large-screen app catalog). It is a product decision about the presented form factor, not a hardware fact. Not claimed. |
@@ -242,7 +242,7 @@ promises. Absent (c): nothing implements it.
 ## Validation
 
 - `tests/dex-services/gesher/services/PackageServiceQueriesTest.java`: the
-  production list omits App Widgets and matches this process's probes (WebView2
+  production list declares App Widgets and matches this process's probes (WebView2
   Runtime, hardware summary, low-RAM), has exactly one OpenGL ES entry carrying
   `ro.opengles.version`, which is the default display's version
   (`WindowsHost.glEsVersion`; 2.0 under `GESHER_EGL_DEVICE=warp`), and builds a

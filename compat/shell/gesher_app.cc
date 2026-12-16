@@ -23,6 +23,7 @@
 
 #include "../locale/ui_locale.h"
 #include "../locale/ui_messages.h"
+#include "private_device_launcher.h"
 
 namespace {
 
@@ -507,7 +508,8 @@ bool FileBytesEqual(const std::wstring& src, const std::wstring& dst,
 }
 
 bool SyncRuntimeFile(const std::wstring& src, const std::wstring& dst,
-                     const RuntimeSyncState& state, std::wstring* error) {
+                     const RuntimeSyncState& state, std::wstring* error,
+                     bool read_only = false) {
   WIN32_FILE_ATTRIBUTE_DATA s_attr = {};
   if (!GetFileAttributesExW(src.c_str(), GetFileExInfoStandard, &s_attr) ||
       (s_attr.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
@@ -516,12 +518,16 @@ bool SyncRuntimeFile(const std::wstring& src, const std::wstring& dst,
   }
   unsigned long long s_size = (static_cast<unsigned long long>(s_attr.nFileSizeHigh) << 32) |
                               s_attr.nFileSizeLow;
+  bool dst_exists = false;
+  bool dst_read_only = false;
   bool need_copy = false;
   WIN32_FILE_ATTRIBUTE_DATA d_attr = {};
   if (!GetFileAttributesExW(dst.c_str(), GetFileExInfoStandard, &d_attr) ||
       (d_attr.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
     need_copy = true;
   } else {
+    dst_exists = true;
+    dst_read_only = (d_attr.dwFileAttributes & FILE_ATTRIBUTE_READONLY) != 0;
     unsigned long long d_size = (static_cast<unsigned long long>(d_attr.nFileSizeHigh) << 32) |
                                 d_attr.nFileSizeLow;
     bool same_mtime =
@@ -532,6 +538,10 @@ bool SyncRuntimeFile(const std::wstring& src, const std::wstring& dst,
     } else if (state.force_refresh || state.generation.empty() || !same_mtime) {
       need_copy = !FileBytesEqual(src, dst, s_size);
       if (!need_copy && !same_mtime) {
+        // Tolerate attribute/time write failures if an existing reader denies them.
+        bool cleared =
+            dst_read_only &&
+            SetFileAttributesW(dst.c_str(), d_attr.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY) != 0;
         HANDLE h = CreateFileW(dst.c_str(), FILE_WRITE_ATTRIBUTES,
                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
                                FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -539,14 +549,39 @@ bool SyncRuntimeFile(const std::wstring& src, const std::wstring& dst,
           SetFileTime(h, nullptr, nullptr, &s_attr.ftLastWriteTime);
           CloseHandle(h);
         }
+        if (cleared) {
+          SetFileAttributesW(dst.c_str(), d_attr.dwFileAttributes);
+        }
       }
     }
   }
   if (need_copy) {
+    bool cleared =
+        dst_exists && dst_read_only &&
+        SetFileAttributesW(dst.c_str(), d_attr.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY) != 0;
     if (!CopyFileW(src.c_str(), dst.c_str(), FALSE)) {
+      DWORD copy_error = GetLastError();
+      // A running app can hold the old file open: it stays code that a
+      // later process of the running device loads, so it stays read-only.
+      if (cleared) SetFileAttributesW(dst.c_str(), d_attr.dwFileAttributes);
       *error = L"Failed to copy runtime file " + src + L" -> " + dst + L" (error " +
+               std::to_wstring(copy_error) + L")";
+      return false;
+    }
+  }
+  if (read_only) {
+    DWORD attrs = GetFileAttributesW(dst.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+      *error = L"Failed to read attributes for runtime file " + dst + L" (error " +
                std::to_wstring(GetLastError()) + L")";
       return false;
+    }
+    if ((attrs & FILE_ATTRIBUTE_READONLY) == 0) {
+      if (!SetFileAttributesW(dst.c_str(), attrs | FILE_ATTRIBUTE_READONLY)) {
+        *error = L"Failed to mark runtime file read-only " + dst + L" (error " +
+                 std::to_wstring(GetLastError()) + L")";
+        return false;
+      }
     }
   }
   return true;
@@ -602,8 +637,9 @@ bool SyncAllRuntimeFiles(const std::wstring& here, const std::wstring& root,
     if (!FileExists(JoinPath(here, jar))) return true;
     CreateDirRecursive(JoinPath(root, L"system\\etc\\permissions"));
     return SyncRuntimeFile(JoinPath(here, jar), JoinPath(root, L"system\\framework\\" + jar),
-                           state, error) &&
-           SyncRuntimeFile(JoinPath(here, xml), JoinPath(root, L"system\\" + xml), state, error);
+                           state, error, /*read_only=*/true) &&
+           SyncRuntimeFile(JoinPath(here, xml), JoinPath(root, L"system\\" + xml), state, error,
+                           /*read_only=*/false);
   };
   if (!sync_optional_lib(L"org.apache.http.legacy.jar",
                          L"etc\\permissions\\org.apache.http.legacy.xml"))
@@ -701,12 +737,21 @@ bool FileContains(const std::wstring& path, const std::string& needle) {
   return found;
 }
 
-int RunProcessWait(const std::wstring& exe, const std::vector<std::wstring>& args) {
+int RunProcessWait(const std::wstring& exe, const std::vector<std::wstring>& args, DWORD flags = 0) {
   std::wstring cmd = BuildCommandLine(exe, args);
   STARTUPINFOW si = {};
   si.cb = sizeof(si);
+  const HANDLE standard_output = GetStdHandle(STD_OUTPUT_HANDLE);
+  const HANDLE standard_error = GetStdHandle(STD_ERROR_HANDLE);
+  if (standard_output && standard_output != INVALID_HANDLE_VALUE &&
+      standard_error && standard_error != INVALID_HANDLE_VALUE) {
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput = standard_output;
+    si.hStdError = standard_error;
+  }
   PROCESS_INFORMATION pi = {};
-  if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si,
+  if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &si,
                       &pi)) {
     PrintErrorLine(L"gesher-app: could not start " + exe + L" (error " +
                    std::to_wstring(GetLastError()) + L")");
@@ -774,7 +819,7 @@ bool IsKnownCommand(const std::wstring& cmd) {
       L"toast-activated", L"apk-icon",       L"apk-info",     L"proxy",
       L"windows",         L"special-access", L"accounts",     L"device-admin",
       L"settings-closed", L"settings-shown", L"sync-shortcuts", L"cameras",
-      L"spell-checker",   L"mobile-data"};
+      L"spell-checker",   L"mobile-data", L"public-shell-helper"};
   for (const wchar_t* c : kCommands) {
     if (cmd == c) return true;
   }
@@ -784,8 +829,6 @@ bool IsKnownCommand(const std::wstring& cmd) {
 }  // namespace
 
 int wmain(int argc, wchar_t* argv[]) {
-  SetEnvironmentVariableW(kSandboxEnv, nullptr);
-
   std::vector<wchar_t> exe_buf(MAX_PATH);
   DWORD exe_len = 0;
   for (;;) {
@@ -801,6 +844,54 @@ int wmain(int argc, wchar_t* argv[]) {
   enum GesherUiLanguage lang = GesherUiCurrentLanguage();
 
   std::wstring root = SetupProfileEnv(here);
+  const bool desktop_helper = argc > 1 && Lower(argv[1]) == L"public-shell-helper";
+  if (!desktop_helper) {
+    if (const auto result = gesher::shell::RoutePrivateDevice(argc, argv)) return *result;
+    if (!SetEnvironmentVariableW(kSandboxEnv, L"appcontainer-trusted")) return 1;
+  } else SetEnvironmentVariableW(kSandboxEnv, nullptr);
+  // The established protected supervisor owns its bootstrap, consent and
+  // standalone routes. Preserve that production path until the native launcher
+  // implements those same contracts; a requested protected run never falls back.
+  const bool protected_requested = Env(kSandboxEnv) == L"appcontainer-trusted";
+  const std::wstring first = argc > 1 ? Lower(argv[1]) : L"";
+  bool state_exists = false;
+  const auto state = ReadDeviceState(root, &state_exists);
+  const auto protected_state = state.find(L"protected_binder");
+  const bool inherited_protected =
+      (protected_state != state.end() && protected_state->second == L"true") ||
+      FileExists(JoinPath(root, L"data\\system\\gesher-cohost-owner")) ||
+      (state_exists && state.empty());
+  if (!desktop_helper && (protected_requested || first == L"app-isolation" || first == L"protected-launch" ||
+      inherited_protected)) {
+    if (inherited_protected && !SetEnvironmentVariableW(kSandboxEnv, L"appcontainer-trusted")) {
+      PrintErrorLine(L"gesher-app: cannot retain the protected device policy");
+      return 1;
+    }
+    const auto script = JoinPath(here, L"gesher-app.ps1");
+    if (!FileExists(script)) {
+      PrintErrorLine(L"gesher-app: protected launch supervisor is unavailable: " + script);
+      return 1;
+    }
+    wchar_t system[MAX_PATH]{};
+    const UINT count = GetSystemDirectoryW(system, MAX_PATH);
+    if (!count || count >= MAX_PATH) {
+      PrintErrorLine(L"gesher-app: Windows PowerShell is unavailable");
+      return 1;
+    }
+    const auto powershell = JoinPath(system, L"WindowsPowerShell\\v1.0\\powershell.exe");
+    std::vector<std::wstring> arguments{L"-NoProfile", L"-ExecutionPolicy", L"Bypass", L"-File", script};
+    for (int i = 1; i < argc; ++i) arguments.emplace_back(argv[i]);
+    // Explorer starts the native launcher without a console. Do not allocate
+    // a new PowerShell console in that case; redirected/inherited I/O remains.
+    const int result = RunProcessWait(powershell, arguments, GetConsoleWindow() ? 0 : CREATE_NO_WINDOW);
+    if (result == 0 && first == L"apk-info" && argc >= 4) {
+      const int installed = gesher::shell::CompletePrivateApkInfo(FullPath(argv[3]));
+      if (installed) PrintErrorLine(L"Gesher could not query the installed private package (Windows error " + std::to_wstring(installed) + L").");
+      return installed;
+    }
+    return result;
+  }
+  SetEnvironmentVariableW(kSandboxEnv, nullptr);
   bool enable_microg = Env(kMicrogEnv).empty() && FileExists(JoinPath(root, L"microg.enabled"));
 
   if (argc <= 1) {
@@ -894,7 +985,22 @@ int wmain(int argc, wchar_t* argv[]) {
 
   SetEnvironmentVariableW(L"ANDROID_ROOT", no_drive(JoinPath(root, L"system")).c_str());
   SetEnvironmentVariableW(L"ANDROID_ART_ROOT", no_drive(JoinPath(root, L"art")).c_str());
-  SetEnvironmentVariableW(L"ANDROID_DATA", no_drive(JoinPath(root, L"data")).c_str());
+  // After private-data migration, root\data is sealed to the protected runtime
+  // identity (Access Denied for the desktop user). The desktop-only
+  // PublicAppShell helper never reads private app data and only needs a
+  // desktop-writable ANDROID_DATA for ART/system_properties bootstrap.
+  const std::wstring android_data =
+      desktop_helper ? JoinPath(root, L"public-shell\\desktop\\helper-data")
+                     : JoinPath(root, L"data");
+  if (desktop_helper) {
+    if (!CreateDirRecursive(android_data)) {
+      PrintErrorLine(L"gesher-app: cannot create public shell runtime directory: " + android_data);
+      return 1;
+    }
+    SetEnvironmentVariableW(L"GESHER_PROPERTY_ROOT", nullptr);
+    SetEnvironmentVariableW(L"GESHER_PROPERTY_ROOT_SESSION", nullptr);
+  }
+  SetEnvironmentVariableW(L"ANDROID_DATA", no_drive(android_data).c_str());
   SetEnvironmentVariableW(L"ANDROID_I18N_ROOT", no_drive(JoinPath(root, L"i18n")).c_str());
   SetEnvironmentVariableW(L"ANDROID_TZDATA_ROOT", no_drive(JoinPath(here, L"tzdata")).c_str());
 
@@ -909,6 +1015,25 @@ int wmain(int argc, wchar_t* argv[]) {
       L"-Xusejit:false",
   };
   std::wstring dalvikvm = JoinPath(here, L"dalvikvm.exe");
+  if (desktop_helper) {
+    // This fixed installed class consumes only bounded public resources. It
+    // never parses an APK or starts application code under the desktop token.
+    std::vector<std::wstring> args = dvm;
+    args.push_back(L"com.gesher.app.shell.PublicAppShell");
+    // These arguments originate in the Windows desktop client. ART's Unix
+    // File/Path implementations need the same drive mapping as other CLI
+    // file operands; the remove operation's package name is not a path.
+    auto helper_args = rest;
+    if (helper_args.size() >= 3) {
+      if (helper_args[0] == L"sync" || helper_args[0] == L"identify" || helper_args[0] == L"report-installed")
+        helper_args[1] = user_path(FullPath(helper_args[1]));
+      helper_args[2] = user_path(FullPath(helper_args[2]));
+      if (helper_args[0] == L"report-installed" && helper_args.size() == 4)
+        helper_args[3] = user_path(FullPath(helper_args[3]));
+    }
+    args.insert(args.end(), helper_args.begin(), helper_args.end());
+    return RunProcessWait(dalvikvm, args, GetConsoleWindow() ? 0 : CREATE_NO_WINDOW);
+  }
 
   if (enable_microg) SetEnvironmentVariableW(kMicrogEnv, L"1");
   std::wstring rear_camera_file = JoinPath(root, L"camera-rear");
@@ -957,7 +1082,13 @@ int wmain(int argc, wchar_t* argv[]) {
   };
 
   if (IsKnownCommand(cmd_lower)) {
-    return RunProcessWait(dalvikvm, build_launcher_args(cmd_lower));
+    const int result = RunProcessWait(dalvikvm, build_launcher_args(cmd_lower));
+    if (result == 0 && cmd_lower == L"apk-info") {
+      const int installed = gesher::shell::CompletePrivateApkInfo(apk_info_out);
+      if (installed) PrintErrorLine(L"Gesher could not query the installed private package (Windows error " + std::to_wstring(installed) + L").");
+      return installed;
+    }
+    return result;
   }
 
   bool has_single_process = HasFlag(rest, L"--single-process");
